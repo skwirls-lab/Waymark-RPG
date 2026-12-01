@@ -117,6 +117,33 @@ describe('AI Warden: a turn with no rules in it', () => {
   });
 });
 
+describe('AI Warden: opening the scene', () => {
+  it('with nobody having spoken, the Warden sets the scene and records it', async () => {
+    const { model, seen } = scripted(
+      reply('Dusk at the gorge. A lantern swings below.', [
+        { name: 'update_scene', args: { summary: 'At the gorge at dusk.', dangers: [] } },
+      ]),
+      reply('What do you do?'),
+    );
+    const before = session({ scene: { summary: '', dangers: [] } });
+    const turn = await runTurn(before, { type: 'open' }, model, sequenceRng([]));
+    expect(seen[0]![1]!.content).toContain('Nobody has spoken yet. Open the scene.');
+    expect(narration(turn.events)).toContain('Dusk at the gorge.');
+    expect(turn.session.scene.summary).toBe('At the gorge at dusk.');
+    expect(turn.session.exchanges).toEqual([{ who: 'Warden', text: narration(turn.events) }]);
+    expect(turn.session.party).toEqual(before.party);
+  });
+
+  it('cannot be used to skip a roll that is being waited for', async () => {
+    const waiting = session({
+      pending: { kind: 'save', characterId: 'wren', attribute: 'dex', sides: 20, label: 'x' },
+    });
+    await expect(
+      runTurn(waiting, { type: 'open' }, scripted(reply('ok')).model, sequenceRng([])),
+    ).rejects.toThrow('waiting for a roll');
+  });
+});
+
 describe('AI Warden: the rules decide every number', () => {
   it("a save pauses the turn for the player's roll, then the turn carries on from it", async () => {
     const asked = await runTurn(
@@ -594,9 +621,30 @@ describe('AI Warden: when the model misbehaves', () => {
   });
 
   it('it stops after three replies, whatever the model wants', async () => {
-    const loop = reply('More.', [{ name: 'add_beat', args: { text: 'again' } }]);
-    const turn = await runTurn(session(), say('go'), scripted(loop).model, sequenceRng([]));
+    const loop = reply('More.', [{ name: 'roll_reaction', args: {} }]);
+    const turn = await runTurn(
+      session(),
+      say('go'),
+      scripted(loop).model,
+      sequenceRng([3, 4, 3, 4, 3, 4]),
+    );
     expect(turn.modelCalls).toBe(3);
+  });
+
+  it('record-keeping alone needs no second telling: one reply, and the turn is done', async () => {
+    const turn = await runTurn(
+      session(),
+      say('I look around.'),
+      scripted(
+        reply('The gorge is quiet.', [
+          { name: 'add_beat', args: { text: 'They reached the gorge.' } },
+        ]),
+      ).model,
+      sequenceRng([]),
+    );
+    expect(turn.modelCalls).toBe(1);
+    expect(narration(turn.events)).toBe('The gorge is quiet.');
+    expect(turn.session.beats).toEqual(['They reached the gorge.']);
   });
 
   it('what a player types reaches the model only as data', async () => {

@@ -62,7 +62,7 @@ test('phase 8: an AI-run campaign, from switching it on to a save and its outcom
   // Wren is in the campaign once the server has the new character.
   await expect(page.getByTestId('summary-Wren')).toBeVisible();
   await page.getByRole('tab', { name: 'Play' }).click();
-  await expect(page.getByText('The story has not started.')).toBeVisible();
+  await expect(page.getByText('The story has not begun.')).toBeVisible();
   await expectNoSeriousAccessibilityIssues(page);
   await expectNoSidewaysScroll(page);
 
@@ -70,20 +70,27 @@ test('phase 8: an AI-run campaign, from switching it on to a save and its outcom
   const aloud = page.getByRole('checkbox', { name: 'Read narration aloud' });
   if (await aloud.count()) await aloud.uncheck();
 
-  // Typed input: the Warden answers.
+  // The Warden opens the scene: the player does not have to guess how to start.
   const story = page.getByRole('list', { name: 'The story so far' }).getByRole('listitem');
+  await page.getByRole('button', { name: 'Begin the story' }).click();
+  await expect(story).toHaveCount(1);
+  await expect(story.first()).toContainText(
+    'Dusk at the gorge. Wren stands where the rope bridge begins',
+  );
+
+  // Typed input: the Warden answers.
   const form = page.getByRole('form', { name: 'What do you do?' });
   await form.getByLabel('What do you do?').fill('Can we cross tonight?');
   await form.getByRole('button', { name: 'Send' }).click();
-  await expect(story).toHaveCount(2);
-  await expect(story.nth(0)).toContainText('Wren');
-  await expect(story.nth(0)).toContainText('Can we cross tonight?');
-  await expect(story.nth(1)).toContainText('The ferryman looks up.');
+  await expect(story).toHaveCount(3);
+  await expect(story.nth(1)).toContainText('Wren');
+  await expect(story.nth(1)).toContainText('Can we cross tonight?');
+  await expect(story.nth(2)).toContainText('The ferryman looks up.');
 
   // A suggestion is one tap.
   await expect(page.getByRole('group', { name: 'Suggestions' }).getByRole('button')).toHaveCount(2);
   await page.getByRole('button', { name: 'Look for another way across' }).click();
-  await expect(story).toHaveCount(4);
+  await expect(story).toHaveCount(5);
 
   // Something risky: the Warden asks for a save, saying what is at stake. The player rolls.
   await form.getByLabel('What do you do?').fill('I jump the gap.');
@@ -108,7 +115,7 @@ test('phase 8: an AI-run campaign, from switching it on to a save and its outcom
 
   // The story is still there after a reload, and the owner can take the campaign back.
   await page.reload();
-  await expect(story).toHaveCount(8);
+  await expect(story).toHaveCount(9);
   await page.getByRole('tab', { name: 'Party' }).click();
   await page.getByRole('button', { name: 'Run it myself again' }).click();
   await expect(page.getByRole('tab', { name: 'Play' })).toHaveCount(0);

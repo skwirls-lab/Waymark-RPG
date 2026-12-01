@@ -56,6 +56,9 @@ export function usePlayState(campaignId: string): PlayState {
 
 export const sayToWarden = (campaignId: string, text: string) =>
   call<{ ok: true }>('wardenTurn', { campaignId, text });
+/** Asks the Warden to open the scene, before anyone has said anything. */
+export const openScene = (campaignId: string) =>
+  call<{ ok: true }>('wardenTurn', { campaignId, open: true });
 export const rollForWarden = (campaignId: string, roll: number) =>
   call<{ ok: true }>('wardenTurn', { campaignId, roll });
 export const setAiWarden = (campaignId: string, on: boolean) =>

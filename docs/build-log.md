@@ -332,6 +332,8 @@ The memory between build sessions. Read `docs/instructions.md` first.
 100. **2026-11-26. Each session can carry a summary,** written by the Warden or drafted by the AI from that session's lines and then edited.
 101. **2026-11-26. What players see of the timeline is unchanged in principle:** everything not marked private. Rolls and sheet changes are public, as they were in the feed. Fight turns and blows stay with the Warden.
 102. **2026-11-26. Beats made before sessions existed** are shown under "Before sessions were kept". The old activity feed's lines are not carried over.
+103. **2026-12-01. A review of the app's screens and flows** (`docs/ux-review.md`), at John's request after playing solo with the AI Warden. It proposes reorganizing each campaign around Prepare, Play and Look back, with one Play screen for human and AI Wardens, and a three-step path into an AI-run game. Not built: it waits for John's decision on the shape.
+104. **2026-12-01. The AI Warden opens the scene** when a session is running and nothing has been said ("Begin the story"). It also stops after one telling when its tools were only record-keeping, after a live trial showed the second telling had it acting for the player's character. Rubric re-run three times on the chosen model: 20, 20 and 19 of 20; the one miss was a roll asked for a careful plan, which varies run to run.
 
 ## Changed tests
 

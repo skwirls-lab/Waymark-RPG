@@ -243,7 +243,7 @@ async function begin(
 export async function wardenTurn(
   db: Firestore,
   uid: string,
-  input: { campaignId?: unknown; text?: unknown; roll?: unknown },
+  input: { campaignId?: unknown; text?: unknown; roll?: unknown; open?: unknown },
   model: WardenModel | null,
   now: Date = new Date(),
   rng: Rng = randomRng,
@@ -285,6 +285,8 @@ export async function wardenTurn(
       throw new HttpsError('permission-denied', 'That roll belongs to another player.');
     }
     turnInput = { type: 'roll', value: Number(input.roll) };
+  } else if (input.open === true) {
+    turnInput = { type: 'open' };
   } else {
     const text = clip(input.text, 500);
     if (!text) throw new HttpsError('invalid-argument', 'Say what your character does.');
@@ -356,6 +358,17 @@ export const fixtureWarden: WardenModel = async (messages) => {
     }),
     cost: 0,
   });
+  if (last.includes('Open the scene')) {
+    return reply(
+      `Dusk at the gorge. ${hero?.name ?? 'You'} stands where the rope bridge begins, and a ferry lantern swings below.`,
+      [
+        {
+          name: 'update_scene',
+          args: { summary: 'At the gorge at dusk, by the rope bridge.', dangers: [] },
+        },
+      ],
+    );
+  }
   if (last.includes('RESULTS')) {
     return reply(
       /passed/.test(last)

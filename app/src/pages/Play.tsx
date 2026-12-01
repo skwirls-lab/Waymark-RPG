@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { rollForWarden, sayToWarden, usePlayState, useTurns, type PendingRoll } from '../data/play';
+import {
+  openScene,
+  rollForWarden,
+  sayToWarden,
+  usePlayState,
+  useTurns,
+  type PendingRoll,
+} from '../data/play';
 import { RollInput } from '../ui/RollInput';
 import { Narrator, deviceVoice, loadSpeech, saveSpeech, type SpeechSettings } from '../ui/speech';
 
@@ -134,10 +141,24 @@ export function Play({ campaignId, uid, isOwner, running }: Props) {
       </div>
 
       {turns.length === 0 && (
-        <p className="muted">
-          The story has not started. Say what your character does, or ask the Warden to set the
-          scene.
-        </p>
+        <div className="panel">
+          <p>
+            <strong>The story has not begun.</strong>{' '}
+            {running
+              ? 'The Warden will set the scene and tell you where your character is.'
+              : 'Once a session is started, the Warden sets the scene.'}
+          </p>
+          {running && (
+            <button
+              type="button"
+              className="button primary"
+              disabled={busy}
+              onClick={() => void send(() => openScene(campaignId))}
+            >
+              {busy ? 'The Warden is setting the scene…' : 'Begin the story'}
+            </button>
+          )}
+        </div>
       )}
       <ol className="story" aria-label="The story so far" aria-live="polite">
         {turns.map((turn) => (

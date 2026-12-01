@@ -90,7 +90,9 @@ export type Event =
 
 export type TurnInput =
   | { type: 'say'; characterId: string | null; who: string; text: string }
-  | { type: 'roll'; value: number };
+  | { type: 'roll'; value: number }
+  /** Nobody has said anything yet: the Warden opens the scene. */
+  | { type: 'open' };
 
 export interface TurnResult {
   session: Session;
@@ -582,6 +584,12 @@ class Table {
 
 const PLAIN = 'The Warden pauses to gather the threads.';
 
+/** What the Warden is asked for when a session begins and nobody has spoken yet. */
+const OPENING = `Nobody has spoken yet. Open the scene.
+If "conversation" and "recentBeats" are empty, this is the very start of the story: say where the characters in "party" are and what is happening around them, drawing on "brief". If the brief is empty, invent a simple, inviting situation that fits the characters, with something to be curious about and no immediate harm.
+If there are recent beats, this is a new sitting of a story already under way: recap in two sentences where things stand, then carry on.
+Either way, end by making plain what the characters could do next. Call update_scene with a summary of the scene. Call no other tool.`;
+
 /**
  * Plays one turn: a player's words, or the roll the game was waiting for.
  * The model is asked at most three times. A turn that ends waiting for a
@@ -605,6 +613,8 @@ export async function runTurn(
 
   if (input.type === 'roll') {
     table.resolve(input.value);
+  } else if (input.type === 'open') {
+    if (session.pending) throw new Refused('The game is waiting for a roll first.');
   } else {
     if (session.pending) throw new Refused('The game is waiting for a roll first.');
     const text = clip(input.text, 500);
@@ -620,7 +630,9 @@ export async function runTurn(
       content: `DATA:\n${shown}\n\n${
         input.type === 'roll'
           ? `RESULTS so far this turn:\n${table.results.join('\n')}\nNarrate the outcome and carry on.`
-          : 'Answer the last thing said in "conversation".'
+          : input.type === 'open'
+            ? OPENING
+            : 'Answer the last thing said in "conversation".'
       }`,
     },
   ];
@@ -646,8 +658,14 @@ export async function runTurn(
       break;
     }
     const seenBefore = table.results.length;
+    const happenedBefore = table.events.length;
     for (const call of reply.tools) table.attempt(call);
     const fresh = table.results.slice(seenBefore);
+    // Record-keeping (a beat, a scene note, a card) needs no second telling. Only
+    // something the players must hear about does: a result, a refusal, a roll asked for.
+    const newsworthy =
+      table.events.slice(happenedBefore).some((e) => e.kind === 'result') ||
+      fresh.some((line) => line.startsWith('REFUSED') || line.startsWith('Morale is due'));
 
     // A number in the narration must come from the rules or from what the model was shown.
     const invented = inventedNumbers(reply.narration, [shown, ...table.results]);
@@ -655,7 +673,7 @@ export async function runTurn(
     if (told) narration = narration ? `${narration}\n\n${told}` : told;
     suggestions = reply.suggestions;
 
-    if (reply.tools.length === 0 && invented.length === 0) break;
+    if (invented.length === 0 && !newsworthy) break;
     messages.push({ role: 'assistant', content: JSON.stringify(reply) });
     messages.push({
       role: 'user',
