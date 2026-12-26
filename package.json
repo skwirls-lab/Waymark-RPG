@@ -23,6 +23,7 @@
     "verify:container": "WAYMARK_NO_GOOGLE_NETWORK=1 env -u HTTPS_PROXY -u https_proxy -u HTTP_PROXY -u http_proxy -u ALL_PROXY -u all_proxy npm run verify",
     "eval:ai": "vitest run --config tests/eval/vitest.config.ts ai.eval",
     "eval:fight": "vitest run --config tests/eval/vitest.config.ts fight.eval",
+    "eval:voice": "vitest run --config tests/eval/vitest.config.ts voice.eval",
     "eval:warden": "vitest run --config tests/eval/vitest.config.ts warden"
   },
   "devDependencies": {

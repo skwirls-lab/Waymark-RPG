@@ -33,7 +33,7 @@ export const SITE = 'https://waymark-rpg.web.app';
 const OFF = 'Suggestions are not switched on yet.';
 const UNUSABLE = 'Nothing usable came back, so nothing was saved. Try again.';
 
-export function openRouterCaller(key: string, model: string): ModelCall {
+export function openRouterCaller(key: string, model: string, maxTokens = 1200): ModelCall {
   return async (messages) => {
     const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
@@ -47,7 +47,7 @@ export function openRouterCaller(key: string, model: string): ModelCall {
         messages,
         response_format: { type: 'json_object' },
         temperature: 0.8,
-        max_tokens: 1200,
+        max_tokens: maxTokens,
         usage: { include: true },
         // Only providers that do not keep or train on what is sent. The privacy policy says so.
         provider: { data_collection: 'deny' },

@@ -217,6 +217,36 @@ function waitingToAct(session: Session): { side: 'party' | 'enemy'; ids: string[
   };
 }
 
+/** Cuts a line at a word, never through one. */
+function shorten(text: string, max: number): string {
+  if (text.length <= max) return text;
+  return `${text.slice(0, max).replace(/\s+\S*$/, '')}…`;
+}
+
+const sentencesOf = (text: string): string[] =>
+  text
+    .split(/(?<=[.!?]["”]?)\s+/)
+    .map((s) =>
+      s
+        .toLowerCase()
+        .replace(/[^a-z0-9 ]/g, '')
+        .trim(),
+    )
+    .filter((s) => s.split(' ').length >= 4);
+
+/**
+ * Whether a telling is mostly one the players have already heard. A model
+ * shown its own last answer sometimes gives it again, word for word, just
+ * when a player has said the thing that matters.
+ */
+export function saidBefore(narration: string, exchanges: Exchange[]): boolean {
+  const told = new Set(
+    exchanges.filter((e) => e.who === 'Warden').flatMap((e) => sentencesOf(e.text)),
+  );
+  const now = sentencesOf(narration);
+  return now.length > 0 && now.filter((s) => told.has(s)).length / now.length >= 0.5;
+}
+
 /** Reads the model's reply. Anything that is not the agreed shape is refused. */
 export function parseReply(text: string): Reply | null {
   const trimmed = text
@@ -247,11 +277,11 @@ export function parseReply(text: string): Reply | null {
   }
   const suggestions = Array.isArray(r.suggestions)
     ? r.suggestions
-        .map((s) => clip(s, 80))
+        .map((s) => shorten(clip(s, 300), 90))
         .filter(Boolean)
         .slice(0, 4)
     : [];
-  return { narration: clip(r.narration, 1200), tools: calls, suggestions };
+  return { narration: clip(r.narration, 1800), tools: calls, suggestions };
 }
 
 /** What the model is shown of the game: enough to tell the story, and nothing it could not act on. */
@@ -363,7 +393,9 @@ class Table {
     return found;
   }
 
-  private enemy(ref: unknown) {
+  private enemy(given: unknown) {
+    // The model sometimes writes {"name": "Bandit 1"} where the name alone was asked for.
+    const ref = given && typeof given === 'object' ? (given as { name?: unknown }).name : given;
     const key = clip(ref, 80).toLowerCase();
     const found = this.session.fight?.combatants.find(
       (c) => c.side === 'enemy' && (c.id.toLowerCase() === key || c.name.toLowerCase() === key),
@@ -416,7 +448,8 @@ class Table {
 
   /** The die the model named, if the game has it. */
   private die(value: unknown): Die {
-    const die = Number(value);
+    // "d6" and "1d6" mean the same as 6.
+    const die = Number(String(value).trim().replace(/^1?d/i, ''));
     if (!DICE.includes(die))
       throw new Refused('"die" must be 4, 6, 8, 10 or 12. The app rolls it.');
     return die as Die;
@@ -576,6 +609,10 @@ class Table {
         if (s.pending)
           throw new Refused('One roll at a time: wait for the roll already asked for.');
         this.mustBeAlive(c);
+        if (!canAct(c))
+          throw new Refused(
+            `${c.name} cannot act: ${conditionOf(c)}. Someone must help them first. Say so kindly.`,
+          );
         this.ask({
           kind: 'save',
           characterId: id,
@@ -1298,13 +1335,22 @@ export async function runTurn(
 
     // A number in the narration must come from the rules or from what the model was shown.
     const invented = inventedNumbers(reply.narration, [shown, ...table.results]);
-    const told = invented.length === 0 ? reply.narration : '';
+    // Nor may it be what the players were told a moment ago.
+    const stale = saidBefore(reply.narration, session.exchanges);
+    const told = invented.length === 0 && !(stale && step < MAX_STEPS) ? reply.narration : '';
     // Each telling replaces the one before it: the players have heard neither yet, and
     // two tellings of the same moment read like a stutter.
     if (told) narration = told;
     suggestions = reply.suggestions;
 
-    if (invented.length === 0 && !newsworthy) break;
+    // Enemies who attack only in the telling have not attacked. If it is still their turn
+    // and nobody has acted, the model is asked once to make it happen.
+    const idle =
+      step === 1 &&
+      !session.pending &&
+      session.fight?.turn === 'enemies' &&
+      (session.acted ?? []).length === 0;
+    if (invented.length === 0 && !stale && !newsworthy && !idle) break;
     messages.push({ role: 'assistant', content: JSON.stringify(reply) });
     messages.push({
       role: 'user',
@@ -1312,9 +1358,13 @@ export async function runTurn(
         (fresh.length ? `RESULTS:\n${fresh.join('\n')}\n` : '') +
         (invented.length
           ? `Your narration stated ${invented.join(', ')}, which the rules did not produce. Narrate again using only numbers from RESULTS or DATA, or none.`
-          : session.pending
-            ? ''
-            : 'The players have not heard your last narration. Give it again as one telling, from what was just done to where things now stand, with these results in it. Call no tool unless something new must happen.'),
+          : stale
+            ? 'The players have already heard that, word for word. Answer the last thing said in "conversation", and say what is new or how it changes things. Call no tool you have already called.'
+            : idle
+              ? "It is the enemies' turn and none of them has acted. Telling it does nothing: call enemy_attack for each of them, or next_turn if they truly do nothing. Then give the whole telling once."
+              : session.pending
+                ? ''
+                : 'The players have not heard your last narration. Give it again as one telling, from what was just done to where things now stand, with these results in it. Call no tool unless something new must happen.'),
     });
   }
 

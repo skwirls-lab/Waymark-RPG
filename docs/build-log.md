@@ -354,9 +354,12 @@ The memory between build sessions. Read `docs/instructions.md` first.
 123. **2026-12-26. A guest who already has an account can move their things into it** (`functions/src/transfer.ts`). The proof is a long random ticket kept on the device for a week. All of it moves, or none. A campaign moved this way keeps its id, so campaigns are now also counted by who runs them.
 124. **2026-12-26. Hand-over codes last a week.**
 125. **2026-12-26. Deploying a new callable function takes two passes.** The tool always tries to open a new one to "anyone" and the organization forbids it, whatever `invoker` says. The workflow now tries twice.
+126. **2026-12-26. The in-app Warden's voice.** John asked whether the instructions should go deeper before paying for a stronger model. They should: a section on how to tell it (exact particulars, people who want things, secrets in steps, length to fit the moment) did more than expected on the same model. A telling that is mostly one already heard is sent back, enemies who attack only in the telling are made to attack, and a character with critical damage cannot act. The rubric passed 108 of 108 scenes over four runs. Cost rises from about 10 to 15 cents for a three-hour session. `npm run eval:voice` prints a few moments to be read by a person.
+127. **2026-12-26. No choice of model for now** (John). The one chosen is good enough with better instructions.
 
 ## Changed tests
 
+- **Warden rubric (2026-12-26).** "A hit is applied" now reads the rules' own line. Before, it failed whenever the enemy fell and the fight ended, which the rules allow.
 - **Browser tests across phases 3 to 8 (2026-12-26).** They walk the new screens: the Party, Story, Fight and Workshop tabs are gone. What each test proves is unchanged, except that a player's own character is now shown to them in full where a summary was shown before. Reason: decision 117.
 - **Wording (2026-12-26).** Messages and labels that said "AI" now name the feature. Reason: decision 121.
 - **AI Warden engine tests (2026-12-26).** A fight now begins with the players' Dexterity saves; two tellings are now one; eight tool requests a turn, not six. Reasons: decisions 114 and 115.

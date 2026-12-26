@@ -2,7 +2,9 @@ import { createCharacter, sequenceRng, type Character } from '@waymark/rules';
 import { describe, expect, it } from 'vitest';
 import {
   attackOptions,
+  parseReply,
   runTurn,
+  saidBefore,
   type Pending,
   type Session,
   type WardenModel,
@@ -169,7 +171,7 @@ describe('Abilities', () => {
     hurt.hp.current = 1;
     hurt.attributes.str.current = 4;
     const tools = [
-      tool('restore_attribute', { character: 'Wren', attribute: 'strength', die: 6 }),
+      tool('restore_attribute', { character: 'Wren', attribute: 'strength', die: '1d6' }),
       tool('restore_hp', { character: 'Wren' }),
     ];
     const s = session({ party: { wren: hurt } });
@@ -237,6 +239,29 @@ describe('the order of a fight', () => {
     const saved = await roll(t.session, 2);
     expect(saved.session.fight).toMatchObject({ round: 2, turn: 'players' });
   });
+  it('enemies who attack only in the telling are made to attack', async () => {
+    const start = await fighting();
+    const asked = await act(start, [tool('player_attack', { character: 'Wren', enemy: 'Wolf' })]);
+    const t = await runTurn(
+      asked.session,
+      { type: 'roll', value: 1 },
+      scripted(
+        reply([], 'The wolf springs at you.'),
+        reply([tool('enemy_attack', { enemies: [{ name: 'Wolf' }], character: 'Wren' })]),
+        reply([], 'Its teeth find your sleeve.'),
+      ),
+      sequenceRng([2]),
+    );
+    expect(t.session.party.wren!.hp.current).toBe(2);
+    expect(t.session.fight).toMatchObject({ round: 2, turn: 'players' });
+  });
+  it('a character with critical damage cannot act until someone tends them', async () => {
+    const down = { party: { wren: hero('Wren', { critical: true }), ash: hero('Ash') } };
+    const t = await act(session(down), [
+      tool('call_for_save', { character: 'Wren', attribute: 'dex', why: 'To crawl away.' }),
+    ]);
+    expect(t.session.pending).toBeNull();
+  });
   it('only a Blast hits everyone, and it rolls for each', async () => {
     const drake = {
       name: 'Drake',
@@ -297,6 +322,44 @@ describe('the order of a fight', () => {
     expect(attackOptions('sword (d8) or bow (d6)').map((o) => o.dice)).toEqual([[8], [6]]);
     expect(attackOptions('claws (d8+d8: roll both, use the higher)')[0]!.dice).toEqual([8, 8]);
     expect(attackOptions('fire (d6, blast)')[0]!.blast).toBe(true);
+  });
+});
+
+describe('the telling', () => {
+  const heard = 'He lifts his lantern and studies you. "Two coins a head," he says at last.';
+  const after = session({
+    exchanges: [
+      { who: 'Wren', text: 'What does it cost?' },
+      { who: 'Warden', text: heard },
+    ],
+  });
+  it('is not one the players have just heard: it is sent back for something new', async () => {
+    const t = await runTurn(
+      after,
+      { type: 'say', characterId: 'wren', who: 'Wren', text: 'Did you cut the ropes?' },
+      scripted(reply([], heard), reply([], 'The lantern dips. He does not say no.')),
+      sequenceRng([]),
+    );
+    expect(t.events[0]).toMatchObject({ text: 'The lantern dips. He does not say no.' });
+    expect(t.modelCalls).toBe(2);
+  });
+  it('may repeat a phrase: only a telling that is mostly old is sent back', () => {
+    expect(saidBefore(heard, after.exchanges)).toBe(true);
+    expect(
+      saidBefore(
+        'He lifts his lantern and studies you. His hand is shaking now. "My granddaughter lives there."',
+        after.exchanges,
+      ),
+    ).toBe(false);
+  });
+  it('comes with suggestions that are never cut through a word', () => {
+    const long =
+      'Ask the ferryman what the crossing costs and how long the ferry takes to reach the far side of the river';
+    const [cut] = parseReply(
+      JSON.stringify({ narration: 'x', tools: [], suggestions: [long] }),
+    )!.suggestions;
+    expect(cut!.length).toBeLessThanOrEqual(91);
+    expect(long).toContain(cut!.replace('…', ' '));
   });
 });
 

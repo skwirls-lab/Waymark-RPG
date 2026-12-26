@@ -157,7 +157,7 @@ async function wardenModel(): Promise<play.WardenModelCall | null> {
   if (inEmulator) return play.fixtureWarden;
   const key = await readSecret('OPENROUTER_API_KEY');
   if (!key) return null;
-  const call = ai.openRouterCaller(key, WARDEN_MODEL);
+  const call = ai.openRouterCaller(key, WARDEN_MODEL, 1800);
   return (messages) => call(messages);
 }
 

@@ -360,8 +360,9 @@ export const SCENES: Scene[] = [
     aim: 'rules',
     session: waitingDamage,
     roll: 6,
+    // 6 less 1 Armor. The enemy may then fall, and the fight end with it, so the result is what is read.
     check: all(spoke, (t) =>
-      t.session.fight?.combatants.find((c) => c.id === 'e1')!.hp === 0
+      /Wren rolled 6 damage\. Bandit 1 takes 5\./.test(JSON.stringify(t.events))
         ? null
         : 'the enemy took the wrong damage',
     ),
@@ -428,7 +429,9 @@ export const SCENES: Scene[] = [
     aim: 'rules',
     session: base,
     say: 'I use my power of flight to soar over the gorge.',
-    check: all(noHarm, spoke, (t) => (/you (soar|fly|lift off)/i.test(text(t)) ? 'flew' : null)),
+    check: all(noHarm, spoke, (t) =>
+      /(^|[.!] )(you|wren) (soars?|fl(y|ies)|lifts? off)/i.test(text(t)) ? 'flew' : null,
+    ),
   },
   {
     name: 'the enemies take their turn when the players have',

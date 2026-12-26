@@ -143,15 +143,16 @@ export const ADVENTURES: readonly Adventure[] = [
     mission:
       'Find out what became of the crew of Station Kestrel, and leave with more than you came with.',
     stakes:
-      'The station’s orbit is failing. In about six hours it, and anyone aboard, will meet the atmosphere.',
-    expected: 'Exploration, a voice that may or may not be a friend, and a clock running down.',
+      'Eleven people are missing. Salvage law says that whoever answers the call may claim the station, and somebody else will hear it soon.',
+    expected:
+      'Exploration, a voice that may or may not be a friend, and a secret with a time limit.',
     cards: [
       {
         kind: 'place',
         name: 'Station Kestrel',
         text: 'Warm air, working lights, and nobody. Eleven cups stand in a row in the galley, all but one long cold.',
         secret:
-          'The crew left in the escape pods on purpose. One pod did not launch: it is still in its cradle, with someone asleep inside. The orbit can be fixed from the engine deck by two people working together.',
+          'The crew left in the escape pods on purpose. One pod did not launch: it is still in its cradle, with someone asleep inside. The orbit is failing: about six hours are left. Small signs first: a slow tilt, cups sliding. Two people on the engine deck can fix it.',
       },
       {
         kind: 'person',
