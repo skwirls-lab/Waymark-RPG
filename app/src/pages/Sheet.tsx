@@ -20,6 +20,7 @@ import {
   type ItemPlace,
 } from '@waymark/rules';
 import { useState } from 'react';
+import { useTitle } from '../ui/useTitle';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { useAccount } from '../data/account';
@@ -745,6 +746,7 @@ export function Sheet() {
   const store = useCharacterStore();
   const navigate = useNavigate();
   const doc = store.characters?.find((c) => c.id === id);
+  useTitle(doc?.name);
   const campaignId = doc?.campaignId ?? null;
   const requests = useRequests(campaignId, campaignId ? user!.uid : null);
   const myName = user?.displayName ?? doc?.name ?? 'A player';

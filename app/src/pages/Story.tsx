@@ -15,6 +15,7 @@ import {
   CARD_STATUS_LABEL,
   addBeat,
   deleteCard,
+  loadAdventure,
   saveBrief,
   saveCard,
   saveFight,
@@ -33,6 +34,8 @@ import {
   type CardStatus,
   type SessionBrief,
 } from '../data/record';
+import { ADVENTURES } from './adventures';
+import { STORIES } from './stories';
 import { AiNote, AiSuggest } from '../ui/AiSuggest';
 
 interface Props {
@@ -182,6 +185,39 @@ export function BriefSection({ campaignId, isWarden }: Omit<Props, 'uid'>) {
             Add a plan
           </button>
         ))}
+      {isWarden && (
+        <details className="ready-made">
+          <summary>Load a ready adventure</summary>
+          <p className="hint">
+            Each brings a plan, and cards for its people, places and secrets. All of it is hidden
+            from the players until you reveal it, and all of it is yours to change.
+          </p>
+          <ul className="record">
+            {ADVENTURES.map((a) => (
+              <li key={a.title}>
+                <strong>{a.title}</strong> <span className="muted">{a.kind}</span>
+                <p>{a.about}</p>
+                <button
+                  type="button"
+                  className="button small"
+                  disabled={brief.sessions.some((s) => s.title === a.title)}
+                  onClick={() => {
+                    const setting =
+                      shown.trim() || (STORIES.find((s) => s.title === a.title)?.setting ?? '');
+                    setSetting(undefined);
+                    run(
+                      () => loadAdventure(campaignId, { ...brief, setting }, a),
+                      `${a.title} is ready. Its cards are under Cards.`,
+                    );
+                  }}
+                >
+                  {brief.sessions.some((s) => s.title === a.title) ? 'Loaded' : `Load ${a.title}`}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       <p className="hint" role="status">
         {message}
       </p>

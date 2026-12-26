@@ -8,6 +8,7 @@ import {
   type Fight,
   type PublicFight,
 } from '@waymark/rules';
+import type { Adventure } from '../pages/adventures';
 import { useEffect, useState } from 'react';
 import { getDb } from '../firebase';
 import { watchCollection, watchDoc, writeBeat, type BeatKind } from './campaigns';
@@ -120,6 +121,38 @@ export const contentId = () => `x-${newId()}`;
 async function tools() {
   const [db, fs] = await Promise.all([getDb(), import('firebase/firestore')]);
   return { db, fs };
+}
+
+/** Puts a ready adventure into a campaign: its plan, and its cards, all still hidden from players. */
+export async function loadAdventure(
+  campaignId: string,
+  brief: Brief,
+  adventure: Adventure,
+): Promise<void> {
+  const plan = newId();
+  await saveBrief(campaignId, {
+    setting: brief.setting,
+    sessions: [
+      ...brief.sessions,
+      {
+        id: plan,
+        title: adventure.title,
+        mission: adventure.mission,
+        stakes: adventure.stakes,
+        expected: adventure.expected,
+      },
+    ],
+  });
+  await Promise.all(
+    adventure.cards.map((c) =>
+      saveCard(
+        campaignId,
+        { kind: c.kind, name: c.name, text: c.text, status: 'planned', sessionId: plan },
+        c.secret,
+        { creatureId: c.creatureId ?? null, enemies: c.enemies ?? [] },
+      ),
+    ),
+  );
 }
 
 /** Replaces one of the campaign's single documents. */
@@ -390,6 +423,22 @@ export function useSessionBeats(
       ],
     );
   }, [campaignId, sessionId, isWarden]);
+  return beats;
+}
+
+/** Every turning point of the campaign that the players may see, oldest first. */
+export function useMilestones(campaignId: string): Beat[] {
+  const [beats, setBeats] = useState<Beat[]>([]);
+  useEffect(
+    () =>
+      watchCollection<Beat>(
+        `campaigns/${campaignId}/beats`,
+        (id, d) => ({ ...(d as Omit<Beat, 'id' | 'at'>), id, at: millis(d.at) }),
+        (items) => setBeats(inOrder(items)),
+        (fs) => [fs.where('milestone', '==', true), fs.where('private', '==', false)],
+      ),
+    [campaignId],
+  );
   return beats;
 }
 

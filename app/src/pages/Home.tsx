@@ -1,8 +1,16 @@
 import { armorValue, status } from '@waymark/rules';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useTitle } from '../ui/useTitle';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
-import { useAccount, useTidyKeep } from '../data/account';
+import {
+  finishTransfer,
+  forgetTransfer,
+  prepareTransfer,
+  useAccount,
+  useTidyKeep,
+  waitingTransfer,
+} from '../data/account';
 import type { Membership } from '../data/campaigns';
 import { useSessions } from '../data/record';
 import { useMemberships } from '../data/useCampaign';
@@ -15,6 +23,7 @@ import { JoinCampaignForm, RedeemHandoverForm, StartCampaignForm } from './Campa
 export function Home() {
   const { user, signOut, upgradeWithGoogle, error } = useAuth();
   const memberships = useMemberships(user!.uid);
+  useTitle(undefined);
   const [form, setForm] = useState<'start' | 'join' | 'redeem' | null>(null);
   const { characters, problem } = useCharacterStore();
   const name = user?.isAnonymous ? 'guest' : (user?.displayName ?? 'traveler');
@@ -58,6 +67,7 @@ export function Home() {
             {problem}
           </p>
         )}
+        {!user?.isAnonymous && <Arrivals />}
         <h2 className="sr-only">What did you come to do?</h2>
         <div className="doors">
           <button
@@ -165,9 +175,12 @@ export function Home() {
               Create an account to keep your character and campaigns on any device. Without one,
               signing out or clearing this browser loses them for good.
             </p>
-            <button type="button" className="button small" onClick={upgradeWithGoogle}>
-              Create an account with Google
-            </button>
+            <div className="button-row">
+              <button type="button" className="button small" onClick={upgradeWithGoogle}>
+                Create an account with Google
+              </button>
+              <MoveToAccount />
+            </div>
             {error && (
               <p className="error" role="alert">
                 {error}
@@ -209,4 +222,92 @@ function CampaignCard({ membership: m }: { membership: Membership }) {
       </Link>
     </li>
   );
+}
+
+/** For a guest who already has an account: gets their things ready, then signs in to it. */
+function MoveToAccount() {
+  const { signInWithGoogle } = useAuth();
+  const [ready, setReady] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  return ready ? (
+    // A second tap, because browsers open a sign-in window only straight after one.
+    <button type="button" className="button small primary" onClick={() => void signInWithGoogle()}>
+      Now sign in to your account
+    </button>
+  ) : (
+    <>
+      <button
+        type="button"
+        className="button small"
+        onClick={() => {
+          setProblem(undefined);
+          prepareTransfer().then(
+            () => setReady(true),
+            (error: Error) => setProblem(error.message),
+          );
+        }}
+      >
+        I already have one: move this there
+      </button>
+      {problem && (
+        <p className="error" role="alert">
+          {problem}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** After signing in: what the guest had is brought in, or it says why it could not be yet. */
+function Arrivals() {
+  const [said, setSaid] = useState<string>();
+  const [problem, setProblem] = useState<string>();
+  const started = useRef(false);
+  const bring = () => {
+    const ticket = waitingTransfer();
+    if (!ticket) return;
+    setProblem(undefined);
+    finishTransfer(ticket).then(
+      () => {
+        forgetTransfer();
+        setSaid('Everything you made as a guest is now in this account.');
+      },
+      (error: Error) => {
+        if (/nothing waiting|already yours/.test(error.message)) forgetTransfer();
+        else setProblem(error.message);
+      },
+    );
+  };
+  useEffect(() => {
+    // Once, even though development builds run every effect twice.
+    if (started.current) return;
+    started.current = true;
+    bring();
+  }, []);
+  if (problem)
+    return (
+      <div className="note warn" role="alert">
+        <p>{problem}</p>
+        <div className="button-row">
+          <button type="button" className="button small" onClick={bring}>
+            Try again
+          </button>
+          <ConfirmButton
+            className="button small"
+            confirm="Yes, leave the guest’s things behind"
+            onConfirm={() => {
+              forgetTransfer();
+              setProblem(undefined);
+            }}
+          >
+            Forget it
+          </ConfirmButton>
+        </div>
+      </div>
+    );
+  return said ? (
+    <p className="note" role="status">
+      {said}
+    </p>
+  ) : null;
 }

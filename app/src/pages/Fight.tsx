@@ -1,6 +1,6 @@
 import { data, reactionFor, type Band, type CustomCreature } from '@waymark/rules';
-import { useState } from 'react';
-import type { Summary } from '../data/campaigns';
+import { useEffect, useRef, useState } from 'react';
+import { OPENING_SAVE, type CampaignRequest, type Summary } from '../data/campaigns';
 import {
   addBeat,
   saveFight,
@@ -31,7 +31,15 @@ interface Props {
   summaries: Summary[];
   /** Whether a session is being played. A fight is part of one. */
   running: boolean;
+  /** What has been asked of players, to tick their opening saves as they are made. */
+  requests?: CampaignRequest[];
+  /** Asks every player for the opening Dexterity save. */
+  onAskSaves?: () => Promise<void>;
 }
+
+/** When the opening saves were last asked for, by campaign. Kept while the app is open. */
+const askedAt = new Map<string, number>();
+const NO_REQUESTS: CampaignRequest[] = [];
 
 const REACTIONS = Object.fromEntries(data.reactions.map((r) => [r.id, r]));
 
@@ -56,7 +64,14 @@ function ReactionRoll() {
 }
 
 /** The Warden's fight tracker: sides, turn order, enemy HP, distance and morale. */
-export function Fight({ campaignId, uid, summaries, running }: Props) {
+export function Fight({
+  campaignId,
+  uid,
+  summaries,
+  running,
+  requests = NO_REQUESTS,
+  onAskSaves,
+}: Props) {
   const saved = useFight(campaignId, true);
   const custom = useCreatures(campaignId, true);
   const creatures: (CustomCreature | (typeof data.creatures)[number])[] = [
@@ -71,6 +86,20 @@ export function Fight({ campaignId, uid, summaries, running }: Props) {
   const [moraleRoll, setMoraleRoll] = useState<number>();
   const [said, setSaid] = useState('');
   const [problem, setProblem] = useState<string>();
+  // Saves the players make are ticked as they arrive, once each.
+  const counted = useRef(new Set<string>());
+  useEffect(() => {
+    const since = askedAt.get(campaignId);
+    if (!saved || saved.round !== 1 || saved.turn !== 'early' || !since) return;
+    let next = saved;
+    for (const r of requests) {
+      if (r.status !== 'done' || r.text !== OPENING_SAVE || counted.current.has(r.id)) continue;
+      if (r.createdAt < since) continue;
+      counted.current.add(r.id);
+      if (r.result?.endsWith('success.')) next = setEarly(next, r.characterId, true);
+    }
+    if (next !== saved) saveFight(campaignId, next).catch(() => {});
+  }, [requests, saved, campaignId]);
 
   /**
    * Saves the fight. `tell` also writes a line on the campaign's timeline, so
@@ -153,6 +182,21 @@ export function Fight({ campaignId, uid, summaries, running }: Props) {
         <p className="turn" data-testid="turn">
           <span className="eyebrow">Round {fight.round}</span>
           <strong>{TURN_LABEL[fight.turn]}</strong>
+          {fight.turn === 'early' && fight.round === 1 && onAskSaves && (
+            <button
+              type="button"
+              className="button small"
+              onClick={() => {
+                askedAt.set(campaignId, Date.now());
+                onAskSaves().then(
+                  () => setSaid('Asked. Each save is ticked here as it comes in.'),
+                  () => setProblem('That could not be sent. Check your connection and try again.'),
+                );
+              }}
+            >
+              Ask the players to roll
+            </button>
+          )}
           {fight.turn === 'early' && heroes.every((h) => !h.early) && (
             <span className="hint">
               Tick each character who made their Dexterity save. If nobody did, go on to the

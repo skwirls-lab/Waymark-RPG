@@ -71,6 +71,19 @@ export const startCheckout = (period: BillingPeriod) =>
 /** The address of the page for changing a card or cancelling. */
 export const openPortal = () => call<{ url: string }>('createPortal', { origin: origin() });
 export const exportMyData = () => call<Record<string, unknown>>('exportMyData', {});
+/** Where a guest's ticket waits while they sign in to the account they already have. */
+const TICKET = 'waymark.transfer';
+export const waitingTransfer = (): string | null => localStorage.getItem(TICKET);
+export const forgetTransfer = (): void => localStorage.removeItem(TICKET);
+/** The guest asks for their things to be ready to move. */
+export async function prepareTransfer(): Promise<void> {
+  const { ticket } = await call<{ ticket: string }>('createTransfer', {});
+  localStorage.setItem(TICKET, ticket);
+}
+/** The account takes them in. */
+export const finishTransfer = (ticket: string) =>
+  call<{ characters: number; campaigns: number }>('redeemTransfer', { ticket });
+
 export const deleteMyAccount = () => call<void>('deleteMyAccount', {});
 
 /**

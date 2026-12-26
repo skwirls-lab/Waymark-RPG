@@ -29,7 +29,7 @@ export function explainSignInFailure(code: string): string {
     'auth/popup-blocked':
       'Your browser blocked the sign-in window. Allow pop-ups for this site and try again.',
     'auth/credential-already-in-use':
-      'That Google account already has a Waymark account. Sign out and sign in with it instead.',
+      'That Google account already has a Waymark account. Choose “I already have one” to move your things there.',
   };
   const reason = reasons[code] ?? 'Sign-in did not work. Please try again.';
   return code ? `${reason} (${code})` : reason;

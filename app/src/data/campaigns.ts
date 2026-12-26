@@ -303,6 +303,9 @@ export const watchPresence = (campaignId: string, onChange: (items: Presence[]) 
     onChange,
   );
 
+/** What a player is asked when a fight begins. The fight tracker knows its answers by this text. */
+export const OPENING_SAVE = 'A fight begins. Make a Dexterity save to act before the enemies';
+
 export async function createRequest(
   campaignId: string,
   request: Omit<CampaignRequest, 'id' | 'status' | 'createdAt'>,

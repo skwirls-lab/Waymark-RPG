@@ -350,6 +350,9 @@ The memory between build sessions. Read `docs/instructions.md` first.
 119. **2026-12-26. The timeline is loaded one session at a time.** The Play screen reads the session being played; Look back reads a session when it is opened. The `turns` collection is still written but no longer read, and can go in a later release. Lines from before sessions were kept are no longer shown.
 120. **2026-12-26. Players write into the story** as `said` lines under their own name, in games run by a person. The fight is kept twice: `private/fight` whole for the Warden, `shared/fight` without the enemies' numbers for everyone.
 121. **2026-12-26. Where AI is named:** the About page (`/about/#ai`), the privacy policy, the terms, and one line under the in-app Warden's story. Elsewhere features go by their names. Requests to the model now ask for providers that do not store or train on what is sent, which the policy already claimed and the code had not done.
+122. **2026-12-26. The review's features, first part.** Six ready-made characters; three ready adventures, which the in-app Warden is also given when a story of the same name is started; a chronicle to print or copy, holding only what players may see; speaking a turn, by the browser's own listening; "Ask the players to roll" for the opening saves, ticked as they arrive; a summary written by itself when an in-app Warden's session ends; page titles; a preview picture for shared links.
+123. **2026-12-26. A guest who already has an account can move their things into it** (`functions/src/transfer.ts`). The proof is a long random ticket kept on the device for a week. All of it moves, or none. A campaign moved this way keeps its id, so campaigns are now also counted by who runs them.
+124. **2026-12-26. Hand-over codes last a week.**
 
 ## Changed tests
 

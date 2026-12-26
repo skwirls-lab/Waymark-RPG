@@ -1336,3 +1336,28 @@ fieldset.plain:disabled .tab {
 .session-bar p {
   flex: 1 1 10rem;
 }
+
+.ready-made {
+  margin: 1rem 0;
+  padding: 0.25rem 1rem;
+  border: 1px dashed var(--forest);
+  border-radius: 12px;
+}
+.ready-made summary {
+  min-height: 2.75rem;
+  padding-top: 0.6rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.chronicle dd {
+  margin: 0 0 0.6rem;
+}
+@media print {
+  .print-hide,
+  .update-bar {
+    display: none;
+  }
+  .chronicle {
+    max-width: none;
+  }
+}

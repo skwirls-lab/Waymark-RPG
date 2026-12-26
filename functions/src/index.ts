@@ -8,6 +8,7 @@ import * as billing from './billing';
 import * as campaigns from './campaigns';
 import { AI_DAILY_CAP, AI_MODEL, WARDEN_MODEL } from './config';
 import { readSecret } from './secrets';
+import * as transfer from './transfer';
 import * as play from './warden/play';
 
 initializeApp();
@@ -123,6 +124,15 @@ export const stripeWebhook = onRequest(options, async (request, response) => {
   const event = billing.fromStripe(JSON.parse(body));
   response.status(200).send(event ? await billing.recordBillingEvent(db, event) : 'ignored');
 });
+
+// ---- A guest who already has an account -------------------------------------------
+
+export const createTransfer = onCall(options, (request) =>
+  transfer.createTransfer(db, uidOf(request), isGuest(request)),
+);
+export const redeemTransfer = onCall(options, (request) =>
+  transfer.redeemTransfer(db, uidOf(request), isGuest(request), request.data ?? {}),
+);
 
 // ---- AI help -------------------------------------------------------------------
 

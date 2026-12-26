@@ -4,6 +4,7 @@ import { CharacterStoreProvider } from './data/useCharacters';
 import { Account } from './pages/Account';
 import { Builder, CampaignBuilder } from './pages/Builder';
 import { Campaign } from './pages/Campaign';
+import { Chronicle } from './pages/Chronicle';
 import { JoinPage } from './pages/CampaignForms';
 import { Home } from './pages/Home';
 import { Sheet, WardenSheet } from './pages/Sheet';
@@ -47,6 +48,7 @@ export default function SignedIn() {
         <Route path="/c/:id" element={<Sheet />} />
         <Route path="/join/:code" element={<JoinPage />} />
         <Route path="/k/:cid" element={<Campaign />} />
+        <Route path="/k/:cid/chronicle" element={<Chronicle />} />
         <Route path="/k/:cid/new" element={<CampaignBuilder />} />
         <Route path="/k/:cid/w/:wid" element={<WardenSheet />} />
         <Route path="*" element={<Navigate to="/" replace />} />

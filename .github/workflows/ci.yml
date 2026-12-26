@@ -78,7 +78,7 @@ jobs:
         run: |
           set +e
           failed=0
-          for service in createcampaign joincampaign leavecampaign removemember deletecampaign createhandover redeemhandover createcheckout createportal exportmydata deletemyaccount stripewebhook aihelp wardenturn setaiwarden; do
+          for service in createcampaign joincampaign leavecampaign removemember deletecampaign createhandover redeemhandover createcheckout createportal exportmydata deletemyaccount stripewebhook aihelp wardenturn setaiwarden createtransfer redeemtransfer; do
             if gcloud run services add-iam-policy-binding "$service" --region us-central1 --project waymark-rpg --member=allUsers --role=roles/run.invoker --quiet > /tmp/iam.log 2>&1; then
               echo "$service: anyone may call"
             elif gcloud run services update "$service" --region us-central1 --project waymark-rpg --no-invoker-iam-check --quiet > /tmp/iam2.log 2>&1; then

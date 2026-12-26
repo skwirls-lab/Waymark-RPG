@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react';
+import { useTitle } from '../ui/useTitle';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { useAccount } from '../data/account';
 import { createCampaign } from '../data/campaigns';
 import { setAiWarden } from '../data/play';
-import { saveBrief } from '../data/record';
+import { loadAdventure, saveBrief } from '../data/record';
+import { ADVENTURES } from './adventures';
 import { STORIES } from './stories';
 
 /**
@@ -15,6 +17,7 @@ export function StartStory() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { entitlement, limits } = useAccount(user!.uid);
+  useTitle('What kind of story?');
   const [title, setTitle] = useState('');
   const [own, setOwn] = useState('');
   const [name, setName] = useState(user?.displayName ?? '');
@@ -38,7 +41,11 @@ export function StartStory() {
               .slice(0, 40),
         name.trim(),
       );
-      await saveBrief(campaignId, { setting: story ? story.setting : own.trim(), sessions: [] });
+      const brief = { setting: story ? story.setting : own.trim(), sessions: [] };
+      // Where there is a ready adventure, the Warden gets its people, places and secrets.
+      const adventure = ADVENTURES.find((a) => a.title === story?.title);
+      if (adventure) await loadAdventure(campaignId, brief, adventure);
+      else await saveBrief(campaignId, brief);
       await setAiWarden(campaignId, true);
       navigate(`/k/${campaignId}?tab=play`, { replace: true });
     } catch (error) {

@@ -298,5 +298,8 @@ export async function deleteAccount(
   for (const path of [`entitlements/${uid}`, `usage/${uid}`, `throttle/${uid}`]) {
     await db.doc(path).delete();
   }
+  for (const ticket of (await db.collection('transfers').where('fromUid', '==', uid).get()).docs) {
+    await ticket.ref.delete();
+  }
   await deps.deleteSignIn(uid);
 }

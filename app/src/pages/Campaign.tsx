@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { useTitle } from '../ui/useTitle';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { useAccount } from '../data/account';
-import { WARDEN_CHARACTER_IDS } from '../data/campaigns';
+import { OPENING_SAVE, WARDEN_CHARACTER_IDS, createRequest } from '../data/campaigns';
 import { startSession, useContent, useSessions } from '../data/record';
 import { useCampaign, useCampaignCharacters, usePresence, useRequests } from '../data/useCampaign';
 import { useCharacterStore } from '../data/useCharacters';
@@ -59,6 +60,7 @@ export function Campaign() {
     wardenCharacters,
     isWarden: isOwner,
   } = useCampaign(cid!, uid);
+  useTitle(campaign?.name);
   const members = memberList ?? [];
   const playerCharacters = useCampaignCharacters(cid!, isOwner);
   // The Warden sees every request; a player sees their own.
@@ -128,6 +130,24 @@ export function Campaign() {
       wardenKind: inApp ? 'ai' : 'human',
       players: members.filter((m) => m.role !== 'warden' || inApp).map((m) => m.displayName),
     });
+
+  /** Every player's character, but not the Warden's own: those are rolled by hand. */
+  const askOpeningSaves = async () => {
+    await Promise.all(
+      summaries
+        .filter((s) => s.ownerUid && s.ownerUid !== uid)
+        .map((s) =>
+          createRequest(campaign.id, {
+            fromUid: uid,
+            toUid: s.ownerUid!,
+            characterId: s.id,
+            kind: 'save',
+            text: OPENING_SAVE,
+            attribute: 'dex',
+          }),
+        ),
+    );
+  };
 
   const partyTools = isOwner && (
     <WardenParty
@@ -229,6 +249,12 @@ export function Campaign() {
                         uid={uid}
                         summaries={summaries}
                         running={active !== null}
+                        requests={requests}
+                        onAskSaves={
+                          summaries.some((s) => s.ownerUid && s.ownerUid !== uid)
+                            ? askOpeningSaves
+                            : undefined
+                        }
                       />
                     </Suspense>
                   </>

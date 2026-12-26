@@ -139,6 +139,10 @@ export async function createCampaign(
   const displayName = cleanName(input.displayName, 'Your name', 40);
   const { limit: slots, kept } = await allowance(db, uid, 'campaigns');
 
+  // A campaign moved here from a guest keeps its old id, so those running are counted too.
+  const running = await db.collection('campaigns').where('wardenUid', '==', uid).count().get();
+  if (running.data().count >= slots) throw noRoom(slots);
+
   // A campaign's id is its Warden's uid and a slot number, so the limit
   // cannot be passed by two requests arriving together.
   for (let slot = 1; slot <= slots; slot++) {
@@ -170,13 +174,16 @@ export async function createCampaign(
     }
     return { campaignId, joinCode };
   }
-  throw new HttpsError(
+  throw noRoom(slots);
+}
+
+const noRoom = (slots: number) =>
+  new HttpsError(
     'failed-precondition',
     slots === 1
       ? 'A free account can run one campaign. Delete it to start another.'
       : 'You have reached the limit of campaigns.',
   );
-}
 
 export async function joinCampaign(
   db: Firestore,
@@ -302,6 +309,9 @@ export async function deleteCampaign(
   await batch.commit();
 }
 
+/** How long a hand-over code works: a week, so a forgotten one is no use to anyone. */
+const HANDOVER_MS = 7 * 24 * 60 * 60 * 1000;
+
 /** The Warden asks for a one-time code that hands a Warden-run character to a player. */
 export async function createHandover(
   db: Firestore,
@@ -347,6 +357,11 @@ export async function redeemHandover(
     const handover = await tx.get(handoverRef);
     if (!handover.exists)
       throw new HttpsError('not-found', 'That code is not valid, or has already been used.');
+    if (now - Number(handover.get('createdAt') ?? 0) > HANDOVER_MS)
+      throw new HttpsError(
+        'failed-precondition',
+        'That code is more than a week old. Ask your Warden for a new one.',
+      );
     const campaignId = handover.get('campaignId') as string;
     const source = db.doc(`campaigns/${campaignId}/characters/${handover.get('characterId')}`);
     const character = await tx.get(source);
@@ -367,7 +382,6 @@ export async function redeemHandover(
     const member = db.doc(`campaigns/${campaignId}/members/${uid}`);
     const isMember = (await tx.get(member)).exists;
 
-    const now = Date.now();
     const characterId = `${uid}_${slot}`;
     tx.set(db.doc(`characters/${characterId}`), {
       ownerUid: uid,

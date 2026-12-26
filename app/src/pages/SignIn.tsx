@@ -1,7 +1,9 @@
+import { useTitle } from '../ui/useTitle';
 import { useAuth } from '../auth';
 import { Logo } from '../Logo';
 
 export function SignIn() {
+  useTitle('Sign in');
   const { signInWithGoogle, signInAsGuest, ready, error } = useAuth();
   return (
     <main className="screen center">

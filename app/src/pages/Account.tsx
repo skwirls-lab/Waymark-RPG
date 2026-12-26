@@ -1,3 +1,4 @@
+import { useTitle } from '../ui/useTitle';
 import { GUEST_AI_REQUESTS, PRICES, UNLIMITED } from '@waymark/rules';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -32,6 +33,7 @@ const PLAN_NAME = { free: 'Free', paid: 'Paid', 'ai-warden': 'In-app Warden' } a
 
 /** Your plan, what you are using, and your data: export it or delete it. */
 export function Account() {
+  useTitle('Your account');
   const { user, signOut } = useAuth();
   const uid = user!.uid;
   const navigate = useNavigate();

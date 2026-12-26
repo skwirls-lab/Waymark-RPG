@@ -24,6 +24,7 @@ import {
   type Beat,
   type PlaySession,
 } from '../data/record';
+import { Dictate } from '../ui/Dictate';
 import { RollInput } from '../ui/RollInput';
 import { Narrator, deviceVoice, loadSpeech, saveSpeech, type SpeechSettings } from '../ui/speech';
 import { OpenDice } from './Party';
@@ -347,9 +348,12 @@ function WardenBox({ campaignId, uid }: { campaignId: string; uid: string }) {
           {problem}
         </p>
       )}
-      <button type="submit" className="button primary" disabled={!text.trim()}>
-        Add to the story
-      </button>
+      <div className="button-row">
+        <button type="submit" className="button primary" disabled={!text.trim()}>
+          Add to the story
+        </button>
+        <Dictate onHeard={(words) => setText((t) => `${t} ${words}`.trim().slice(0, 500))} />
+      </div>
     </form>
   );
 }
@@ -388,9 +392,12 @@ function PlayerBox({ campaignId, uid, who }: { campaignId: string; uid: string; 
           {problem}
         </p>
       )}
-      <button type="submit" className="button" disabled={!text.trim()}>
-        Add to the story
-      </button>
+      <div className="button-row">
+        <button type="submit" className="button" disabled={!text.trim()}>
+          Add to the story
+        </button>
+        <Dictate onHeard={(words) => setText((t) => `${t} ${words}`.trim().slice(0, 400))} />
+      </div>
     </form>
   );
 }
@@ -550,9 +557,14 @@ function WithInAppWarden({
                   onChange={(e) => setText(e.target.value)}
                 />
               </label>
-              <button type="submit" className="button primary" disabled={busy || !text.trim()}>
-                {busy ? 'The Warden is thinking…' : 'Send'}
-              </button>
+              <div className="button-row">
+                <button type="submit" className="button primary" disabled={busy || !text.trim()}>
+                  {busy ? 'The Warden is thinking…' : 'Send'}
+                </button>
+                <Dictate
+                  onHeard={(words) => setText((t) => `${t} ${words}`.trim().slice(0, 500))}
+                />
+              </div>
             </form>
           </>
         )

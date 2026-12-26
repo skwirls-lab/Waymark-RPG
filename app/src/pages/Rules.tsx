@@ -1,6 +1,7 @@
 import { relevantSections, rulebookSections, type Section } from '@waymark/rules';
 import { marked } from 'marked';
 import { useMemo, useState } from 'react';
+import { useTitle } from '../ui/useTitle';
 import { Link, useNavigate } from 'react-router-dom';
 
 const SITE = 'https://waymark-rpg.web.app';
@@ -16,6 +17,7 @@ function Text({ section }: { section: Section }) {
  * the one-page reference; a search finds the section that covers a question.
  */
 export function Rules() {
+  useTitle('Rules');
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<string | null>(null);

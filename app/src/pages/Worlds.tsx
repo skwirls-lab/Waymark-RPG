@@ -1,3 +1,4 @@
+import { useTitle } from '../ui/useTitle';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../auth';
@@ -12,6 +13,7 @@ const size = (w: World) =>
 
 /** Your worlds: sets of your own Origins, Abilities, gear and creatures, kept to use anywhere. */
 export function Worlds() {
+  useTitle('Your worlds');
   const { user } = useAuth();
   const uid = user!.uid;
   const worlds = useWorlds(uid, true);

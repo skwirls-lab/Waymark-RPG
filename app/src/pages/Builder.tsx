@@ -9,6 +9,8 @@ import { useContent, useWorlds } from '../data/record';
 import { useCampaign, useMemberships } from '../data/useCampaign';
 import { useCharacterStore } from '../data/useCharacters';
 import { RollInput } from '../ui/RollInput';
+import { READY_MADE, draftOf } from './readyMade';
+import { useTitle } from '../ui/useTitle';
 import { IDEAS, ideasFor } from './ideas';
 import {
   STEPS,
@@ -74,6 +76,26 @@ export function BuilderView({
         <span style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} />
       </div>
 
+      {step === 0 && (
+        <details className="ready-made">
+          <summary>In a hurry? Use a ready-made character</summary>
+          <ul className="record">
+            {READY_MADE.map((r) => (
+              <li key={r.draft.name}>
+                <strong>{r.draft.name}</strong> <span className="muted">{r.draft.background}</span>
+                <p>{r.about}</p>
+                <button
+                  type="button"
+                  className="button small"
+                  onClick={() => onChange(draftOf(r, draft.source))}
+                >
+                  Play {r.draft.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {step === 0 && header}
       {step === 0 && <AttributesStep draft={draft} set={set} />}
       {step === 1 && (
@@ -466,6 +488,7 @@ export function Builder() {
   // and the finished character goes straight into it.
   const asked = useSearchParams()[0].get('campaign');
   const { limits, entitlement } = useAccount(uid);
+  useTitle('Make a character');
   const [finished, setFinished] = useState(false);
   const memberships = useMemberships(uid) ?? [];
   const worlds = useWorlds(uid, true);

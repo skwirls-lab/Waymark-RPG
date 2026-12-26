@@ -1,5 +1,6 @@
 import { type AiResult } from '@waymark/rules';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { askAi } from '../data/ai';
 import {
   CARD_KIND_LABEL,
@@ -186,6 +187,11 @@ export function LookBack({
               <option value="story">The story only: no rolls, sheet changes or fight turns</option>
             </select>
           </label>
+        )}
+        {sessions.length > 0 && (
+          <p>
+            <Link to={`/k/${campaignId}/chronicle`}>The chronicle: a copy to print or keep</Link>
+          </p>
         )}
         {newestFirst.map((session, i) => (
           <SessionRecord

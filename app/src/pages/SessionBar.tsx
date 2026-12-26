@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { endSession, type PlaySession } from '../data/record';
+import { askAi } from '../data/ai';
+import { endSession, saveSessionSummary, type PlaySession } from '../data/record';
 
 interface Props {
   campaignId: string;
@@ -26,6 +27,22 @@ export function SessionBar({ campaignId, isWarden, aiWarden, next, active, onSta
     const timer = setInterval(() => tick((n) => n + 1), 30_000);
     return () => clearInterval(timer);
   }, [active]);
+  /**
+   * Ends the session. With the in-app Warden nobody is taking notes, so the
+   * app drafts the summary that greets everyone next time. If it cannot,
+   * the session still ends, and one can be written later.
+   */
+  const end = async (session: PlaySession) => {
+    const over = { ...session, endedAt: Date.now() };
+    await endSession(campaignId, session);
+    if (!aiWarden || session.summary) return;
+    try {
+      const { proposal } = await askAi('recap', { campaignId, sessionId: session.id });
+      await saveSessionSummary(campaignId, over, `${proposal.title}. ${proposal.summary}`);
+    } catch {
+      // Nothing was recorded to write from, or the month's suggestions are used up.
+    }
+  };
   // The in-app Warden's sessions begin with "Begin the story", on the Play screen.
   if (aiWarden && !active) return null;
   const minutes = active ? Math.max(0, Math.round((Date.now() - active.startedAt) / 60_000)) : 0;
@@ -57,11 +74,7 @@ export function SessionBar({ campaignId, isWarden, aiWarden, next, active, onSta
       </p>
       {isWarden &&
         (active ? (
-          <button
-            type="button"
-            className="button small"
-            onClick={() => run(() => endSession(campaignId, active))}
-          >
+          <button type="button" className="button small" onClick={() => run(() => end(active))}>
             End the session
           </button>
         ) : (
