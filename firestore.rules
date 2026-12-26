@@ -127,6 +127,8 @@ service cloud.firestore {
         (resource.data.ownerUid == request.auth.uid
           && wellFormed()
           && request.resource.data.slot == resource.data.slot
+          // A new character can never be saved over one that exists.
+          && request.resource.data.get('createdAt', null) == resource.data.get('createdAt', null)
           // A character over the plan's limit is read-only.
           && inUse(characterId, resource.data.slot, 'keepCharacters'))
         // The Warden may change the sheet, and nothing else, of a player who
@@ -305,9 +307,19 @@ service cloud.firestore {
           && request.resource.data.milestone == false
           && request.resource.data.cardId == null
           && request.resource.data.text.size() <= 500;
-        allow update: if wardenMayWrite(campaignId) && beatOk()
-          && request.resource.data.at == resource.data.at
-          && request.resource.data.get('sessionId', null) == resource.data.get('sessionId', null);
+        // The Warden may mark, hide or link any line, whoever wrote it. The words
+        // may be corrected only if they are the Warden's own or the AI Warden's:
+        // nobody's words are put in a player's mouth.
+        allow update: if wardenMayWrite(campaignId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'milestone', 'private', 'cardId'])
+          && (request.resource.data.text == resource.data.text
+            || resource.data.byUid in [request.auth.uid, 'ai-warden'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000
+          && request.resource.data.milestone is bool
+          && request.resource.data.private is bool
+          && (request.resource.data.cardId == null || request.resource.data.cardId is string);
         allow delete: if isWarden(campaignId);
       }
 

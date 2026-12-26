@@ -218,6 +218,7 @@ test.describe('phase 3: leaving, removing and deleting', () => {
 
     // The Warden removes Jo, who is shown the campaign is no longer theirs.
     await warden.getByRole('button', { name: 'Remove Jo' }).click();
+    await warden.getByRole('button', { name: 'Yes, remove Jo' }).click();
     await expect(warden.getByText('Jo', { exact: true })).toHaveCount(0);
     await expect(jo.getByRole('heading', { name: 'No such campaign' })).toBeVisible();
 

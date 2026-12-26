@@ -7,6 +7,7 @@ import {
   type Item,
 } from '@waymark/rules';
 import { useEffect, useState, type FormEvent } from 'react';
+import { ConfirmButton } from '../ui/ConfirmButton';
 import {
   CARD_KINDS,
   CARD_KIND_LABEL,
@@ -176,11 +177,11 @@ function BriefSection({ campaignId, isWarden }: Omit<Props, 'uid'>) {
                 >
                   Edit
                 </button>
-                <button
-                  type="button"
+                <ConfirmButton
                   className="button small"
-                  aria-label={`Delete ${s.title}`}
-                  onClick={() =>
+                  label={`Delete ${s.title}`}
+                  confirm="Yes, delete for good"
+                  onConfirm={() =>
                     run(
                       () =>
                         saveBrief(campaignId, {
@@ -192,7 +193,7 @@ function BriefSection({ campaignId, isWarden }: Omit<Props, 'uid'>) {
                   }
                 >
                   Delete
-                </button>
+                </ConfirmButton>
               </div>
             )}
           </li>
@@ -581,14 +582,14 @@ function Timeline({ campaignId, uid, isWarden }: Props) {
                       >
                         {b.milestone ? 'Not a milestone' : 'Mark as a milestone'}
                       </button>
-                      <button
-                        type="button"
+                      <ConfirmButton
                         className="link-button"
-                        aria-label={`Delete beat: ${b.text}`}
-                        onClick={() => deleteBeat(campaignId, b.id).catch(fail)}
+                        label={`Delete beat: ${b.text}`}
+                        confirm="Yes, delete for good"
+                        onConfirm={() => void deleteBeat(campaignId, b.id).catch(fail)}
                       >
                         Delete
-                      </button>
+                      </ConfirmButton>
                     </div>
                   )}
                 </li>
@@ -1118,9 +1119,13 @@ function CardForm({
           Cancel
         </button>
         {onDelete && (
-          <button type="button" className="button small danger" onClick={onDelete}>
+          <ConfirmButton
+            className="button small danger"
+            confirm="Yes, delete for good"
+            onConfirm={onDelete}
+          >
             Delete card
-          </button>
+          </ConfirmButton>
         )}
       </div>
     </form>

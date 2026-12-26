@@ -16,7 +16,9 @@ test.describe('phase 0: signing in', () => {
     await expect(page).toHaveURL(/\/$/);
     await expectNoSeriousAccessibilityIssues(page);
 
+    // A guest cannot sign back in, so they are asked once more.
     await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('button', { name: 'Lose everything and sign out' }).click();
     await expect(page.getByRole('button', { name: 'Continue as a guest' })).toBeVisible();
     await expect(page).toHaveURL(/\/sign-in$/);
   });

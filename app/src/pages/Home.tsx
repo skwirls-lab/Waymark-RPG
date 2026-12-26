@@ -6,6 +6,7 @@ import { useAccount, useTidyKeep } from '../data/account';
 import { useMemberships } from '../data/useCampaign';
 import { useCharacterStore } from '../data/useCharacters';
 import { Logo } from '../Logo';
+import { ConfirmButton } from '../ui/ConfirmButton';
 import { AskRules } from './AskRules';
 import { JoinCampaignForm, RedeemHandoverForm, StartCampaignForm } from './CampaignForms';
 
@@ -32,9 +33,20 @@ export function Home() {
           <Link to="/account" className="button small as-link">
             Account
           </Link>
-          <button className="button small" onClick={signOut}>
-            Sign out
-          </button>
+          {user?.isAnonymous ? (
+            // A guest cannot sign back in: signing out is losing everything.
+            <ConfirmButton
+              className="button small"
+              confirm="Lose everything and sign out"
+              onConfirm={() => void signOut()}
+            >
+              Sign out
+            </ConfirmButton>
+          ) : (
+            <button type="button" className="button small" onClick={signOut}>
+              Sign out
+            </button>
+          )}
         </span>
       </header>
       <main className="screen">
@@ -142,7 +154,10 @@ export function Home() {
         {user?.isAnonymous && (
           <div className="note">
             <p>You are playing as a guest. Nothing personal is stored about you.</p>
-            <p>Create an account to keep your character and campaigns on any device.</p>
+            <p>
+              Create an account to keep your character and campaigns on any device. Without one,
+              signing out or clearing this browser loses them for good.
+            </p>
             <button type="button" className="button small" onClick={upgradeWithGoogle}>
               Create an account with Google
             </button>

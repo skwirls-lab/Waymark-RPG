@@ -4,17 +4,21 @@ import type { Character } from '@waymark/rules';
 import {
   changeSheetAt,
   deleteCharacter,
+  editCharacter,
   saveCharacter,
   undoSheetAt,
   watchCharacters,
+  type CharacterDetails,
   type CharacterDoc,
 } from './characters';
 
 export interface CharacterStore {
   /** `undefined` until the first answer arrives. */
   characters: CharacterDoc[] | undefined;
-  /** Saves a whole character: a new one, or fields other than the sheet. */
+  /** Saves a new character. */
   save: (doc: CharacterDoc) => void;
+  /** Changes fields other than the sheet, and only those. */
+  edit: (id: string, details: CharacterDetails) => void;
   /** Changes a sheet. The function is re-run on the latest saved sheet; see `changeSheetAt`. */
   change: (id: string, apply: (sheet: Character) => Character, text: string) => void;
   /** Puts back the sheet from before the most recent change. */
@@ -95,6 +99,20 @@ export function CharacterStoreProvider({ children }: { children: ReactNode }) {
       show();
       saveCharacter(stamped).catch(() => {
         local.current.delete(stamped.id);
+        show();
+        refused();
+      });
+    },
+    edit: (id, details) => {
+      setProblem(null);
+      const current = (characters ?? []).find((c) => c.id === id);
+      if (!current) return;
+      clock.current = Math.max(Date.now(), clock.current + 1, current.updatedAt + 1);
+      const at = clock.current;
+      local.current.set(id, { ...current, ...details, updatedAt: at });
+      show();
+      editCharacter(id, details, at).catch(() => {
+        local.current.delete(id);
         show();
         refused();
       });

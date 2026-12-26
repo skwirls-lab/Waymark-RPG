@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ConfirmButton } from '../ui/ConfirmButton';
 import { useAuth } from '../auth';
 import { useAccount } from '../data/account';
 import {
@@ -264,7 +265,7 @@ export function Campaign() {
             <button
               type="button"
               className="button small"
-              onClick={() => store.save({ ...c, campaignId: null })}
+              onClick={() => store.edit(c.id, { campaignId: null })}
             >
               Take out of this campaign
             </button>
@@ -277,7 +278,7 @@ export function Campaign() {
               <button
                 type="button"
                 className="button small"
-                onClick={() => store.save({ ...c, campaignId: campaign.id })}
+                onClick={() => store.edit(c.id, { campaignId: campaign.id })}
               >
                 Bring {c.name} in
               </button>
@@ -337,18 +338,23 @@ export function Campaign() {
                 </span>
               </span>
               {isWarden && m.role !== 'warden' && (
-                <button
-                  type="button"
+                <ConfirmButton
                   className="button small"
-                  onClick={() => run(() => removeMember(campaign.id, m.uid))}
-                  aria-label={`Remove ${m.displayName}`}
+                  label={`Remove ${m.displayName}`}
+                  confirm={`Yes, remove ${m.displayName}`}
+                  onConfirm={() => run(() => removeMember(campaign.id, m.uid))}
                 >
                   Remove
-                </button>
+                </ConfirmButton>
               )}
             </li>
           ))}
         </ul>
+        {isWarden && members.length > 1 && (
+          <p className="hint">
+            Removing someone also changes the join code, so the old one no longer lets them in.
+          </p>
+        )}
       </section>
 
       <OpenDice
@@ -428,6 +434,7 @@ export function Campaign() {
                   uid={uid}
                   isOwner={isWarden}
                   running={active !== null}
+                  party={summaries.map((s) => s.id)}
                 />
               )}
               {tab === 'story' && (

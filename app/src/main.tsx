@@ -11,13 +11,18 @@ import '../../site/src/tokens.css';
 import './app.css';
 import { App } from './App';
 import { AuthProvider } from './auth';
+import { ErrorBoundary } from './ui/ErrorBoundary';
+import { UpdateBar, offerUpdate } from './ui/UpdateBar';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
+      <ErrorBoundary>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </ErrorBoundary>
+      <UpdateBar />
     </BrowserRouter>
   </StrictMode>,
 );
@@ -26,6 +31,11 @@ createRoot(document.getElementById('root')!).render(
 // screen has loaded, so it never competes with what the person is waiting for.
 window.addEventListener('load', () => {
   setTimeout(() => {
-    void import('virtual:pwa-register').then(({ registerSW }) => registerSW({ immediate: true }));
+    void import('virtual:pwa-register').then(({ registerSW }) => {
+      const update = registerSW({
+        immediate: true,
+        onNeedRefresh: () => offerUpdate(() => void update(true)),
+      });
+    });
   }, 3000);
 });

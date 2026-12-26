@@ -30,8 +30,9 @@ import {
   type Character,
   type Die,
   type Item,
+  randomRng,
 } from '@waymark/rules';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Dialog } from '../ui/Dialog';
 import { RollInput } from '../ui/RollInput';
 
@@ -524,10 +525,25 @@ export function RestDialog({ sheet, onDone, onClose }: Props) {
   );
 }
 
-export function SaveDialog({ sheet, onClose }: Omit<Props, 'onDone'>) {
+export function SaveDialog({
+  sheet,
+  onRoll,
+  onClose,
+}: Omit<Props, 'onDone'> & { onRoll?: (text: string) => void }) {
   const [key, setKey] = useState<AttributeKey>('dex');
   const [d20, setD20] = useState<number>();
   const score = sheet.attributes[key].current;
+  // The group is told once, when the dialog closes: a typed 15 passes through 1 on the way.
+  const outcome = useRef<() => void>(undefined);
+  useEffect(() => {
+    outcome.current = () => {
+      if (d20 !== undefined)
+        onRoll?.(
+          `rolled ${d20} for a ${ATTRIBUTE_NAMES[key]} save against ${score}: ${checkSave(score, d20) ? 'success' : 'failure'}.`,
+        );
+    };
+  });
+  useEffect(() => () => outcome.current?.(), []);
   return (
     <Dialog title="Make a save" onClose={onClose}>
       <label className="form-row">
@@ -565,7 +581,13 @@ export function SaveDialog({ sheet, onClose }: Omit<Props, 'onDone'>) {
 
 const DICE: Die[] = [4, 6, 8, 10, 12, 20];
 
-export function DiceDialog({ onClose }: { onClose: () => void }) {
+export function DiceDialog({
+  onRoll,
+  onClose,
+}: {
+  onRoll?: (text: string) => void;
+  onClose: () => void;
+}) {
   const [rolls, setRolls] = useState<{ die: Die; value: number }[]>([]);
   return (
     <Dialog title="Roll dice" onClose={onClose}>
@@ -575,9 +597,11 @@ export function DiceDialog({ onClose }: { onClose: () => void }) {
             key={die}
             type="button"
             className="button"
-            onClick={() =>
-              setRolls([{ die, value: Math.floor(Math.random() * die) + 1 }, ...rolls].slice(0, 8))
-            }
+            onClick={() => {
+              const value = randomRng(die);
+              setRolls([{ die, value }, ...rolls].slice(0, 8));
+              onRoll?.(`rolled d${die}: ${value}.`);
+            }}
           >
             d{die}
           </button>

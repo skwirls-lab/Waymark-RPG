@@ -7,7 +7,8 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // A new version is offered, not forced: see UpdateBar.
+      registerType: 'prompt',
       // Registered by hand in main.tsx, after the first screen has loaded.
       injectRegister: null,
       includeAssets: ['favicon.svg', 'icon-192.png', 'icon-512.png'],

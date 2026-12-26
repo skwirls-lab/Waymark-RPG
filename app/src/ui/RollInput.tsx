@@ -1,5 +1,5 @@
 import { randomRng, rollSum, type Die } from '@waymark/rules';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 
 export interface RollSpec {
   count: number;
@@ -28,6 +28,18 @@ export function RollInput({ label, spec, value, onChange, hint }: Props) {
   const id = useId();
   const min = minOf(spec);
   const max = maxOf(spec);
+  // What is being typed is kept as typed. On the way to "12" the box holds "1",
+  // which 3d6 cannot roll; it must not be wiped before the 2 arrives.
+  const [typed, setTyped] = useState<string>();
+  const [left, setLeft] = useState(false);
+  const possible = (text: string) => {
+    const n = Number(text);
+    return text !== '' && Number.isInteger(n) && n >= min && n <= max;
+  };
+  const current =
+    typed !== undefined && (possible(typed) ? Number(typed) === value : value === undefined);
+  const shown = current ? typed : (value ?? '');
+  const wrong = left && shown !== '' && !possible(String(shown));
   return (
     <div className="roll">
       <label htmlFor={id} className="roll-label">
@@ -38,9 +50,10 @@ export function RollInput({ label, spec, value, onChange, hint }: Props) {
         <button
           type="button"
           className="button small"
-          onClick={() =>
-            onChange(rollSum(spec.count, spec.sides, randomRng).total + (spec.plus ?? 0))
-          }
+          onClick={() => {
+            setTyped(undefined);
+            onChange(rollSum(spec.count, spec.sides, randomRng).total + (spec.plus ?? 0));
+          }}
         >
           Roll for me
         </button>
@@ -53,14 +66,14 @@ export function RollInput({ label, spec, value, onChange, hint }: Props) {
           min={min}
           max={max}
           placeholder={`${min}–${max}`}
-          value={value ?? ''}
+          value={shown}
+          aria-invalid={wrong || undefined}
+          onBlur={() => setLeft(true)}
           onChange={(event) => {
-            const typed = Number(event.target.value);
-            onChange(
-              event.target.value !== '' && Number.isInteger(typed) && typed >= min && typed <= max
-                ? typed
-                : undefined,
-            );
+            const text = event.target.value;
+            setTyped(text);
+            setLeft(false);
+            onChange(possible(text) ? Number(text) : undefined);
           }}
           aria-describedby={`${id}-range`}
         />
@@ -68,6 +81,11 @@ export function RollInput({ label, spec, value, onChange, hint }: Props) {
           Enter a number from {min} to {max}
         </span>
       </div>
+      {wrong && (
+        <p className="error" role="alert">
+          {notation(spec)} can only come to {min} to {max}.
+        </p>
+      )}
     </div>
   );
 }

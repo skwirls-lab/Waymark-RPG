@@ -68,6 +68,28 @@ export function saveCharacter(doc: CharacterDoc): Promise<void> {
   );
 }
 
+/** The parts of a character that are not the sheet and can be changed on their own. */
+export type CharacterDetails = Partial<Pick<CharacterDoc, 'notes' | 'campaignId'>>;
+
+/**
+ * Changes only the named fields, leaving the sheet alone. Saving the whole
+ * character here would put back this device's copy of the sheet, and wipe out
+ * anything the Warden did to it a moment ago.
+ */
+export function editCharacter(
+  id: string,
+  details: CharacterDetails,
+  updatedAt: number,
+): Promise<void> {
+  return trackSave(
+    `characters/${id}`,
+    (async () => {
+      const [db, fs] = await Promise.all([getDb(), import('firebase/firestore')]);
+      await fs.updateDoc(fs.doc(db, 'characters', id), { ...details, updatedAt });
+    })(),
+  );
+}
+
 /** Whole-document saves that the server has not confirmed yet, by document path. */
 const pendingSaves = new Map<string, Promise<void>>();
 

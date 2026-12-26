@@ -165,6 +165,25 @@ export function saveWardenCharacter(campaignId: string, character: WardenCharact
   );
 }
 
+/** Saves only the notes, so a change to the sheet at the same moment is kept. */
+export function saveWardenNotes(
+  campaignId: string,
+  id: string,
+  notes: string,
+  updatedAt: number,
+): Promise<void> {
+  return trackSave(
+    `campaigns/${campaignId}/characters/${id}`,
+    (async () => {
+      const [db, fs] = await Promise.all([getDb(), import('firebase/firestore')]);
+      await fs.updateDoc(fs.doc(db, 'campaigns', campaignId, 'characters', id), {
+        notes,
+        updatedAt,
+      });
+    })(),
+  );
+}
+
 export async function deleteWardenCharacter(campaignId: string, id: string): Promise<void> {
   const [db, fs] = await Promise.all([getDb(), import('firebase/firestore')]);
   await fs.deleteDoc(fs.doc(db, 'campaigns', campaignId, 'characters', id));
@@ -185,7 +204,9 @@ export async function call<T>(name: string, data: Record<string, unknown>): Prom
   const functions = fn.getFunctions(app, 'us-central1');
   if (useEmulators) fn.connectFunctionsEmulator(functions, '127.0.0.1', 5001);
   try {
-    return (await fn.httpsCallable(functions, name)(data)).data as T;
+    // As long as the slowest function may take: the library's own limit is 70 seconds,
+    // and an AI Warden's turn can run to two minutes.
+    return (await fn.httpsCallable(functions, name, { timeout: 130_000 })(data)).data as T;
   } catch (problem) {
     const error = problem as { code?: string; message?: string };
     const known =

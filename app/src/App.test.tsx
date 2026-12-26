@@ -24,6 +24,7 @@ vi.mock('./data/characters', () => ({
     return () => {};
   },
   saveCharacter: async () => {},
+  editCharacter: async () => {},
   deleteCharacter: async () => {},
 }));
 

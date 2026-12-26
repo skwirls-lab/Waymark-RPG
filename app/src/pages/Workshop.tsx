@@ -13,6 +13,7 @@ import {
   type CustomGear,
   type CustomOrigin,
 } from '@waymark/rules';
+import { ConfirmButton } from '../ui/ConfirmButton';
 import { useState, type ReactNode } from 'react';
 import { AiNote, AiSuggest } from '../ui/AiSuggest';
 import {
@@ -137,14 +138,14 @@ function Maker<T extends { id: string; name: string }, A extends AiAction>({
             <li key={item.id}>
               <strong>{item.name}</strong>
               <div>{describe(item)}</div>
-              <button
-                type="button"
+              <ConfirmButton
                 className="link-button"
-                aria-label={`Delete ${item.name}`}
-                onClick={() => onDelete(item)}
+                label={`Delete ${item.name}`}
+                confirm="Yes, delete for good"
+                onConfirm={() => onDelete(item)}
               >
                 Delete
-              </button>
+              </ConfirmButton>
             </li>
           ))}
         </ul>
@@ -936,14 +937,14 @@ export function Workshop({ campaignId, uid }: { campaignId: string; uid: string 
                   >
                     Bring <span className="sr-only">{w.name} </span>into this campaign
                   </button>
-                  <button
-                    type="button"
+                  <ConfirmButton
                     className="button small"
-                    aria-label={`Delete the world ${w.name}`}
-                    onClick={() => run(deleteWorld(uid, w.id), `${w.name} deleted.`)}
+                    label={`Delete the world ${w.name}`}
+                    confirm="Yes, delete for good"
+                    onConfirm={() => run(deleteWorld(uid, w.id), `${w.name} deleted.`)}
                   >
                     Delete
-                  </button>
+                  </ConfirmButton>
                 </div>
               </li>
             );

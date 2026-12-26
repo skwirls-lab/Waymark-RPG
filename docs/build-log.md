@@ -4,9 +4,8 @@ The memory between build sessions. Read `docs/instructions.md` first.
 
 ## Current position
 
-- **Phase:** 7 (AI help), built; 6 built; 8 designed
-- **Task:** phases 6, 7 and 8 each wait on John (see Questions). Phase 7 is built except its evaluation against a real model
-- **Last fully green CI run:** 6663839 (run 45526620877). Later runs pass Verify; Deploy fails on one permission (question 5)
+- **Phase:** 9 (launch readiness). Phases 0 to 8 are built and deployed. Payments are built and switched off at John's request.
+- **Task:** the full review of 2026-12-26 (`docs/review-2026-12.md`). Its fixes are in; its proposals wait for John's decisions, listed at its end
 - **To run everything in a build container:** `npm run verify:container` (see decisions 1 and 22). CI runs plain `npm run verify`.
 
 ## Phase status
@@ -334,8 +333,20 @@ The memory between build sessions. Read `docs/instructions.md` first.
 102. **2026-11-26. Beats made before sessions existed** are shown under "Before sessions were kept". The old activity feed's lines are not carried over.
 103. **2026-12-01. A review of the app's screens and flows** (`docs/ux-review.md`), at John's request after playing solo with the AI Warden. It proposes reorganizing each campaign around Prepare, Play and Look back, with one Play screen for human and AI Wardens, and a three-step path into an AI-run game. Not built: it waits for John's decision on the shape.
 104. **2026-12-01. The AI Warden opens the scene** when a session is running and nothing has been said ("Begin the story"). It also stops after one telling when its tools were only record-keeping, after a live trial showed the second telling had it acting for the player's character. Rubric re-run three times on the chosen model: 20, 20 and 19 of 20; the one miss was a roll asked for a careful plan, which varies run to run.
+105. **2026-12-26. A full review** (`docs/review-2026-12.md`). 26 faults fixed; most were first shown by a test, now kept in `tests/functions/review.test.ts`, `tests/rules/review.test.ts` and `tests/e2e/phase10`.
+106. **2026-12-26. The AI Warden's sheet changes are functions,** made again on the latest sheet inside a transaction, as the app's own have been since decision 33. The turn is claimed before anything is read, and given back if it fails.
+107. **2026-12-26. What the AI Warden remembers:** the last five session summaries, every milestone, and up to 30 of the latest story beats, plus the last eight things said. Talk, rolls and sheet changes no longer crowd the story out. It is shown the 40 cards changed most recently.
+108. **2026-12-26. Harm follows only a failed save,** or a danger described on an earlier turn. A passed save no longer opens the way to it.
+109. **2026-12-26. Removing a member changes the join code.**
+110. **2026-12-26. The Warden may mark, hide or link any line on the timeline,** and may correct the words of their own and the AI Warden's lines, never a player's.
+111. **2026-12-26. A new version of the app is offered, not forced.**
+112. **2026-12-26. What cannot be undone asks twice,** on the same button. This includes a guest signing out.
 
 ## Changed tests
+
+- **Removing a player, end to end (2026-12-26).** Old: one press of "Remove Jo". New: then "Yes, remove Jo". Reason: decision 112.
+- **A guest signs out, end to end (2026-12-26).** Old: one press. New: then "Lose everything and sign out". Reason: decision 112.
+- **Sheet component tests (2026-12-26).** Old: the harness took whole changed characters. New: it takes the notes alone. Reason: saving a whole character for a note wiped out the Warden's changes.
 
 - **App shell unit tests (2026-11-25).** Old: the stand-in for the campaign data module had no `watchDoc`. New: it has one that reports no plan record. Reason: the home screen now reads the account's plan.
 - **Live check after deploy (2026-11-25).** Old: guest signs in and signs out. New: guest signs in, starts a campaign and deletes their account. Reason: decision 62.

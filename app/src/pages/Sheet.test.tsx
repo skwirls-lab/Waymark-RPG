@@ -43,7 +43,7 @@ function Harness({ sheet = wren() }: { sheet?: Character }) {
     <MemoryRouter>
       <SheetView
         doc={doc}
-        onSave={setDoc}
+        onNotes={(notes) => setDoc((d) => ({ ...d, notes }))}
         onChange={(apply, text) =>
           setDoc((d) => ({ ...d, sheet: apply(d.sheet), undo: { sheet: d.sheet, text, at: 1 } }))
         }

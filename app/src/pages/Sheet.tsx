@@ -23,11 +23,12 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { useAccount } from '../data/account';
-import { deleteWardenCharacter, saveWardenCharacter } from '../data/campaigns';
+import { deleteWardenCharacter, saveWardenNotes } from '../data/campaigns';
 import { addLog, answerRequest, type CampaignRequest } from '../data/campaigns';
 import { changeSheetAt, undoSheetAt, type CharacterDoc } from '../data/characters';
 import { useCampaign, usePresence, useRequests } from '../data/useCampaign';
 import { useCharacterStore } from '../data/useCharacters';
+import { Notes } from './Notes';
 import { Dialog } from '../ui/Dialog';
 import { RollInput } from '../ui/RollInput';
 import {
@@ -64,8 +65,9 @@ const PLACES: { value: ItemPlace; label: string }[] = [
 
 interface ViewProps {
   doc: CharacterDoc;
-  /** Saves fields other than the sheet itself, such as notes. */
-  onSave: (doc: CharacterDoc) => void;
+  onNotes: (notes: string) => void;
+  /** Tells the group about a roll made here that changed nothing on the sheet. */
+  onRoll?: (text: string) => void;
   /**
    * Applies a change to the sheet. The function is run again on the latest
    * saved sheet, so a change made elsewhere at the same moment is kept.
@@ -84,7 +86,8 @@ interface ViewProps {
 /** The character sheet in play. Every change to the numbers goes through the rules library. */
 export function SheetView({
   doc,
-  onSave,
+  onNotes,
+  onRoll,
   onChange,
   onUndo,
   requests = [],
@@ -571,14 +574,7 @@ export function SheetView({
         <label className="sr-only" htmlFor="notes">
           Notes
         </label>
-        <textarea
-          id="notes"
-          rows={4}
-          value={doc.notes}
-          maxLength={4000}
-          onChange={(e) => onSave({ ...doc, notes: e.target.value })}
-          placeholder="Promises, debts, clues, things to remember"
-        />
+        <Notes notes={doc.notes} onSave={onNotes} />
       </section>
 
       <section className="danger-zone">
@@ -627,8 +623,8 @@ export function SheetView({
       {dialog?.kind === 'second-affinity' && (
         <SecondAffinityDialog sheet={sheet} onDone={done} onClose={close} />
       )}
-      {dialog?.kind === 'save' && <SaveDialog sheet={sheet} onClose={close} />}
-      {dialog?.kind === 'dice' && <DiceDialog onClose={close} />}
+      {dialog?.kind === 'save' && <SaveDialog sheet={sheet} onRoll={onRoll} onClose={close} />}
+      {dialog?.kind === 'dice' && <DiceDialog onRoll={onRoll} onClose={close} />}
       {dialog?.kind === 'add-item' && <AddItemDialog sheet={sheet} onDone={done} onClose={close} />}
       {dialog?.kind === 'fatigue-drop' && (
         <FatigueDropDialog sheet={sheet} onDone={done} onClose={close} />
@@ -768,7 +764,10 @@ export function Sheet() {
   const view = (
     <SheetView
       doc={doc}
-      onSave={store.save}
+      onNotes={(notes) => store.edit(doc.id, { notes })}
+      onRoll={(text) => {
+        if (campaignId) void addLog(campaignId, user!.uid, myName, `${doc.name} ${text}`, 'roll');
+      }}
       onChange={(apply, text) => {
         store.change(doc.id, apply, text);
         tell(text);
@@ -831,36 +830,43 @@ export function WardenSheet() {
       </main>
     );
   }
-  const asDoc: CharacterDoc = local ?? {
-    id: saved.id,
-    ownerUid: '',
-    slot: 0,
-    name: saved.name,
-    description: saved.description,
-    age: null,
-    notes: saved.notes,
-    sheet: saved.sheet,
-    createdAt: saved.createdAt,
-    updatedAt: saved.updatedAt,
-  };
+  // This screen's own copy, until the saved one is as new: the Warden may also act on
+  // this character from the party list, or from another device.
+  const asDoc: CharacterDoc =
+    local && local.updatedAt > saved.updatedAt
+      ? local
+      : {
+          id: saved.id,
+          ownerUid: '',
+          slot: 0,
+          name: saved.name,
+          description: saved.description,
+          age: null,
+          notes: saved.notes,
+          sheet: saved.sheet,
+          undo: saved.undo,
+          createdAt: saved.createdAt,
+          updatedAt: saved.updatedAt,
+        };
   return (
     <SheetView
       doc={asDoc}
       back={{ to: `/k/${cid}`, label: campaign.name }}
-      onSave={(doc) => {
-        setLocal(doc);
-        void saveWardenCharacter(cid!, {
-          id: saved.id,
-          name: doc.sheet.name,
-          description: doc.description,
-          notes: doc.notes,
-          sheet: doc.sheet,
-          createdAt: saved.createdAt,
-          updatedAt: Date.now(),
-        });
+      onNotes={(notes) => {
+        const at = Date.now();
+        setLocal({ ...asDoc, notes, updatedAt: at });
+        void saveWardenNotes(cid!, saved.id, notes, at);
       }}
+      onRoll={(text) => void addLog(cid!, user!.uid, '', `${asDoc.name} ${text}`, 'roll')}
       onChange={(apply, text) => {
         const at = Date.now();
+        if (text)
+          void addLog(
+            cid!,
+            user!.uid,
+            '',
+            text.startsWith(asDoc.name) ? text : `${asDoc.name}: ${text}`,
+          );
         const sheet = apply(asDoc.sheet);
         const next = {
           ...asDoc,

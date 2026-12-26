@@ -16,12 +16,16 @@ interface Props {
   isOwner: boolean;
   /** Whether a session is being played. The story moves only during one. */
   running: boolean;
+  /** The characters in the campaign now, by id. */
+  party: string[];
 }
 
 /** An AI-run campaign: the story so far, what you do next, and the Warden's voice. */
-export function Play({ campaignId, uid, isOwner, running }: Props) {
+export function Play({ campaignId, uid, isOwner, running, party }: Props) {
   const turns = useTurns(campaignId);
-  const { pending, suggestions } = usePlayState(campaignId);
+  const { pending: asked, suggestions } = usePlayState(campaignId);
+  // A roll owed by a character who has left the campaign no longer holds the story up.
+  const pending = asked && party.includes(asked.characterId) ? asked : null;
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();

@@ -1,6 +1,6 @@
 import { allAffinities, allOrigins, type AttributeKey, type ExtraContent } from '@waymark/rules';
 import { useEffect, useState, type ReactNode } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { useAccount } from '../data/account';
 import { WARDEN_CHARACTER_IDS, saveWardenCharacter } from '../data/campaigns';
@@ -446,6 +446,16 @@ function GearStep({ draft, set, extra }: StepProps) {
 
 const draftKey = (uid: string) => `waymark.draft.${uid}`;
 
+/** The unfinished character kept on this device, or a fresh start if there is none it can read. */
+function savedDraft(key: string): Draft {
+  try {
+    const saved = localStorage.getItem(key);
+    return saved ? { ...emptyDraft(), ...(JSON.parse(saved) as Draft) } : emptyDraft();
+  } catch {
+    return emptyDraft();
+  }
+}
+
 /** The builder, connected to the signed-in user's saved draft and characters. */
 export function Builder() {
   const { user } = useAuth();
@@ -455,12 +465,12 @@ export function Builder() {
   // Made for a campaign: its world's Origins and Abilities are offered too,
   // and the finished character goes straight into it.
   const asked = useSearchParams()[0].get('campaign');
-  const { limits } = useAccount(uid);
+  const { limits, entitlement } = useAccount(uid);
+  const [finished, setFinished] = useState(false);
   const memberships = useMemberships(uid) ?? [];
   const worlds = useWorlds(uid, true);
   const [draft, setDraft] = useState<Draft>(() => {
-    const saved = localStorage.getItem(draftKey(uid));
-    return saved ? { ...emptyDraft(), ...(JSON.parse(saved) as Draft) } : emptyDraft();
+    return savedDraft(draftKey(uid));
   });
 
   useEffect(() => {
@@ -483,7 +493,10 @@ export function Builder() {
     // The lowest empty slot the plan allows. The security rules refuse any other.
     const taken = new Set((store.characters ?? []).map((c) => c.slot));
     let slot = 1;
-    while (taken.has(slot) && slot < limits.characters) slot++;
+    while (taken.has(slot)) slot++;
+    // Never over a character that exists. The screen below says so before it gets this far.
+    if (store.characters === undefined || slot > limits.characters) return;
+    setFinished(true);
     const id = characterId(uid, slot);
     store.save({
       id,
@@ -499,8 +512,41 @@ export function Builder() {
       updatedAt: now,
     });
     localStorage.removeItem(draftKey(uid));
-    navigate(`/c/${id}`);
+    // The builder is done with: Back goes to where it was opened from, not to an empty form.
+    navigate(`/c/${id}`, { replace: true });
   };
+
+  if (store.characters === undefined || entitlement === undefined) {
+    return (
+      <main className="screen center" aria-busy="true">
+        <p className="lede">Loading…</p>
+      </main>
+    );
+  }
+  if (!finished && store.characters.length >= limits.characters) {
+    return (
+      <main className="screen">
+        <h1>You already have a character</h1>
+        <p>
+          {limits.characters === 1
+            ? 'A free account holds one character, so there is no room for another. Delete the one you have to make a new one.'
+            : 'You have reached the limit of characters.'}
+        </p>
+        <ul className="character-list">
+          {store.characters.map((c) => (
+            <li key={c.id}>
+              <Link to={`/c/${c.id}`} className="character-card">
+                <strong>{c.name}</strong>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <p>
+          <Link to="/">Back to the start</Link>
+        </p>
+      </main>
+    );
+  }
 
   return (
     <BuilderView
@@ -546,8 +592,7 @@ export function CampaignBuilder() {
   const extra = useContent(cid);
   const key = `waymark.draft.${user!.uid}.${cid}`;
   const [draft, setDraft] = useState<Draft>(() => {
-    const saved = localStorage.getItem(key);
-    return saved ? { ...emptyDraft(), ...(JSON.parse(saved) as Draft) } : emptyDraft();
+    return savedDraft(key);
   });
   const [problem, setProblem] = useState<string>();
 
@@ -575,7 +620,7 @@ export function CampaignBuilder() {
       updatedAt: now,
     }).catch(() => setProblem('That character could not be saved.'));
     localStorage.removeItem(key);
-    navigate(`/k/${cid}`);
+    navigate(`/k/${cid}`, { replace: true });
   };
 
   return (

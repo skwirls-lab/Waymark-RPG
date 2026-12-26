@@ -1,5 +1,7 @@
 import {
+  abilityOf,
   addEnemies,
+  applyDoomedReward,
   applyScar,
   applyWardenAction,
   armorValue,
@@ -21,6 +23,7 @@ import {
   type CreatureStats,
   type Fight,
   type Rng,
+  type WardenAction,
 } from '@waymark/rules';
 import { INSTRUCTIONS } from './instructions';
 
@@ -78,6 +81,14 @@ export interface Session {
   /** The last few things said, oldest first. */
   exchanges: Exchange[];
   pending: Pending | null;
+  /** Rolls that must follow the pending one, such as a second character's Strength save. */
+  queued?: Pending[];
+}
+
+/** One change the rules made to a sheet, kept so it can be made again on a newer copy. */
+export interface SheetChange {
+  characterId: string;
+  apply: (sheet: Character) => Character;
 }
 
 export type Event =
@@ -97,6 +108,8 @@ export type TurnInput =
 export interface TurnResult {
   session: Session;
   events: Event[];
+  /** Every change to a sheet, in order. `session.party` already has them. */
+  changes: SheetChange[];
   cost: number;
   modelCalls: number;
 }
@@ -178,7 +191,10 @@ export function describeSession(session: Session): Record<string, unknown> {
       willpower: c.attributes.wil.current,
       armor: armorValue(c),
       condition: status(c) === 'ok' ? (c.deprived ? 'deprived' : 'fine') : status(c),
-      abilities: c.abilities,
+      abilities: c.abilities.map((ability) => {
+        const known = abilityOf(c, ability);
+        return known ? `${known.name}: ${known.text}` : ability;
+      }),
       carrying: c.items.map((i) => i.name),
     })),
     scene: session.scene,
@@ -231,7 +247,8 @@ class Refused extends Error {}
 class Table {
   results: string[] = [];
   events: Event[] = [];
-  /** Characters called on for a save this turn: a danger they were warned of. */
+  changes: SheetChange[] = [];
+  /** Characters who failed a save at the start of this turn: they were warned, and it went badly. */
   private warned = new Set<string>();
   private harmed = new Set<string>();
   private dangersAtStart: number;
@@ -267,18 +284,48 @@ class Table {
   }
 
   private ask(pending: Pending) {
+    // One roll at a time: another that must be made waits its turn, and is never dropped.
+    if (this.session.pending) {
+      this.session.queued = [...(this.session.queued ?? []), pending];
+      return;
+    }
     this.session.pending = pending;
     this.events.push({ kind: 'ask-roll', pending });
   }
 
+  /** Asks for the next roll that was waiting, if its character can still make it. */
+  askNext() {
+    while (!this.session.pending && this.session.queued?.length) {
+      const [next, ...rest] = this.session.queued;
+      this.session.queued = rest;
+      const c = this.session.party[next!.characterId];
+      if (c && status(c) !== 'dead') this.ask(next!);
+    }
+  }
+
+  /** Changes a sheet, and remembers how, so the change can be made again on a newer copy. */
+  private change(characterId: string, apply: (sheet: Character) => Character) {
+    this.session.party[characterId] = apply(this.session.party[characterId]!);
+    this.changes.push({ characterId, apply });
+  }
+
+  /** Applies one of the Warden's ordinary actions, and tells the table what it did. */
+  private act(characterId: string, action: WardenAction) {
+    const r = applyWardenAction(this.session.party[characterId]!, action);
+    this.change(characterId, (sheet) => applyWardenAction(sheet, action).character);
+    return r;
+  }
+
+  private mustBeAlive(c: Character) {
+    if (['dead', 'lost'].includes(status(c))) throw new Refused(`${c.name} is dead or lost.`);
+  }
+
   /** Damage to a character, and whatever follows from it. */
   hurt(id: string, amount: number, why: string) {
-    const before = this.session.party[id]!;
-    const r = applyWardenAction(before, { type: 'damage', amount });
-    this.session.party[id] = r.character;
+    const r = this.act(id, { type: 'damage', amount });
     this.say(`${why ? `${why}: ` : ''}${r.text}`);
     if (r.followUps.includes('scar')) this.scar(id);
-    if (r.followUps.includes('strength-save') && !this.session.pending) {
+    if (r.followUps.includes('strength-save')) {
       const c = this.session.party[id]!;
       this.ask({
         kind: 'strength-save',
@@ -295,12 +342,13 @@ class Table {
     const needs = scarNeeds(roll);
     const sum = (count: number, sides: number) =>
       Array.from({ length: count }, () => this.rng(sides)).reduce((a, b) => a + b, 0);
-    const c = applyScar(this.session.party[id]!, roll, {
+    const rolls = {
       ...(needs.d6 ? { d6: this.rng(6) } : {}),
       ...(needs.total ? { total: sum(needs.total.count, needs.total.sides) } : {}),
       ...(needs.d20 ? { d20: this.rng(20) } : {}),
-    });
-    this.session.party[id] = c;
+    };
+    this.change(id, (sheet) => applyScar(sheet, roll, rolls));
+    const c = this.session.party[id]!;
     const entry = data.scars[roll - 1]!;
     this.say(`${c.name} is at 0 HP and takes a Scar: ${entry.name}. ${entry.text}`);
   }
@@ -318,7 +366,7 @@ class Table {
           throw new Refused('Say what the save is for and what happens on a failure, in "why".');
         if (s.pending)
           throw new Refused('One roll at a time: wait for the roll already asked for.');
-        this.warned.add(id);
+        this.mustBeAlive(c);
         this.ask({
           kind: 'save',
           characterId: id,
@@ -335,8 +383,12 @@ class Table {
         if (!DICE.includes(die))
           throw new Refused('"die" must be 4, 6, 8, 10 or 12. The app rolls it.');
         if (this.harmed.has(id)) throw new Refused(`${c.name} has already been harmed this turn.`);
+        this.mustBeAlive(c);
+        // A save decides whether harm comes at all, so harm cannot arrive before the roll.
+        if (s.pending?.kind === 'save' && s.pending.characterId === id)
+          throw new Refused(`Wait for ${c.name}'s save. What follows depends on the roll.`);
         // No harm without a warning: outside a fight, a danger must have been
-        // described before this turn, or a save called for it.
+        // described before this turn, or a save against it failed.
         if (!s.fight && this.dangersAtStart === 0 && !this.warned.has(id)) {
           throw new Refused(
             'No harm without a warning. Describe the danger, record it with update_scene, and let the players choose. Or call for a save first.',
@@ -350,6 +402,7 @@ class Table {
         const enemy = this.enemy(a.enemy);
         const [id, c] = this.character(a.character);
         if (enemy.down) throw new Refused(`${enemy.name} is down and cannot attack.`);
+        this.mustBeAlive(c);
         if (this.harmed.has(id)) throw new Refused(`${c.name} has already been harmed this turn.`);
         const die = Number(/d(\d+)/.exec(enemy.attack)?.[1] ?? 6);
         this.harmed.add(id);
@@ -359,6 +412,9 @@ class Table {
       case 'player_attack': {
         const [id, c] = this.character(a.character);
         const enemy = this.enemy(a.enemy);
+        if (['dead', 'lost', 'critical', 'paralyzed', 'delirious'].includes(status(c)))
+          throw new Refused(`${c.name} is in no state to attack.`);
+        if (enemy.down) throw new Refused(`${enemy.name} is already down.`);
         if (s.pending)
           throw new Refused('One roll at a time: wait for the roll already asked for.');
         const weapon = c.items
@@ -381,15 +437,14 @@ class Table {
       }
       case 'restore_hp': {
         const [id] = this.character(a.character);
-        const r = applyWardenAction(s.party[id]!, { type: 'heal', hp: true });
-        s.party[id] = r.character;
+        if (s.fight) throw new Refused('Nobody rests in the middle of a fight. End it first.');
+        const r = this.act(id, { type: 'heal', hp: true });
         this.say(r.text);
         return;
       }
       case 'add_fatigue': {
         const [id] = this.character(a.character);
-        const r = applyWardenAction(s.party[id]!, { type: 'fatigue', count: 1 });
-        s.party[id] = r.character;
+        const r = this.act(id, { type: 'fatigue', count: 1 });
         this.say(r.text);
         return;
       }
@@ -397,7 +452,7 @@ class Table {
         const [id] = this.character(a.character);
         const name = clip(a.name, 40);
         if (!name) throw new Refused('The item needs a name.');
-        const r = applyWardenAction(s.party[id]!, {
+        const r = this.act(id, {
           type: 'give-item',
           item: {
             id: `item-${this.rng(1_000_000_000)}`,
@@ -407,7 +462,6 @@ class Table {
             place: 'pack',
           },
         });
-        s.party[id] = r.character;
         this.say(r.text);
         return;
       }
@@ -415,8 +469,7 @@ class Table {
         const [id, c] = this.character(a.character);
         const item = c.items.find((i) => i.name.toLowerCase() === clip(a.name, 40).toLowerCase());
         if (!item) throw new Refused(`${c.name} is not carrying "${clip(a.name, 40)}".`);
-        const r = applyWardenAction(c, { type: 'take-item', itemId: item.id });
-        s.party[id] = r.character;
+        const r = this.act(id, { type: 'take-item', itemId: item.id });
         this.say(r.text);
         return;
       }
@@ -546,10 +599,11 @@ class Table {
       this.say(
         `${c.name} rolled ${value} for a ${NAMES[p.attribute!]} save against ${c.attributes[p.attribute!].current}: ${passed ? 'passed' : 'failed'}.`,
       );
-      this.warned.add(p.characterId);
+      // Only a failure opens the way to harm: whoever passed avoided it.
+      if (!passed) this.warned.add(p.characterId);
     } else if (p.kind === 'strength-save') {
       const r = resolveStrengthSave(c, value);
-      this.session.party[p.characterId] = r.character;
+      this.change(p.characterId, (sheet) => resolveStrengthSave(sheet, value).character);
       this.say(
         `${c.name} rolled ${value} for a Strength save against ${c.attributes.str.current}: ${
           r.dead
@@ -559,6 +613,14 @@ class Table {
               : 'failed. Critical damage: they collapse and need help within the hour.'
         }`,
       );
+      if (r.doomedRewardDue) {
+        const total = this.rng(6) + this.rng(6) + this.rng(6);
+        this.change(p.characterId, (sheet) => applyDoomedReward(sheet, total));
+        const now = this.session.party[p.characterId]!;
+        this.say(
+          `${c.name} cheated their doom: 3d6 comes to ${total}, so their full HP is ${now.hp.full}.`,
+        );
+      }
     } else {
       const fight = this.session.fight;
       const enemy = fight?.combatants.find((e) => e.id === p.enemyId);
@@ -613,6 +675,7 @@ export async function runTurn(
 
   if (input.type === 'roll') {
     table.resolve(input.value);
+    table.askNext();
   } else if (input.type === 'open') {
     if (session.pending) throw new Refused('The game is waiting for a roll first.');
   } else {
@@ -688,6 +751,8 @@ export async function runTurn(
   }
 
   // Whatever the model did, the players are told plainly what the rules decided.
+  if (!narration && input.type === 'roll' && modelCalls === 0)
+    narration = 'Before anything else, there is another roll to make.';
   if (!narration)
     narration = table.results.filter((r) => !r.startsWith('REFUSED')).join(' ') || PLAIN;
   session.exchanges.push({ who: 'Warden', text: narration });
@@ -702,7 +767,7 @@ export async function runTurn(
   // After a roll, the players see its result before the story moves on.
   const events: Event[] =
     input.type === 'roll' ? [...happened, told, ...asks] : [told, ...happened, ...asks];
-  return { session, events, cost, modelCalls };
+  return { session, events, changes: table.changes, cost, modelCalls };
 }
 
 export { Refused };

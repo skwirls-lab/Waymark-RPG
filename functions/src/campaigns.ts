@@ -212,7 +212,8 @@ export async function joinCampaign(
 }
 
 async function requireWarden(db: Firestore, uid: string, campaignId: unknown) {
-  if (typeof campaignId !== 'string' || campaignId === '')
+  // A slash would point at some other part of the database.
+  if (typeof campaignId !== 'string' || campaignId === '' || campaignId.includes('/'))
     throw new HttpsError('invalid-argument', 'Which campaign?');
   const campaign = await db.doc(`campaigns/${campaignId}`).get();
   if (!campaign.exists) throw new HttpsError('not-found', 'That campaign does not exist.');
@@ -259,6 +260,7 @@ export async function removeMember(
   db: Firestore,
   uid: string,
   input: { campaignId?: unknown; memberUid?: unknown },
+  random: Random = Math.random,
 ): Promise<void> {
   const campaign = await requireWarden(db, uid, input.campaignId);
   const memberUid = typeof input.memberUid === 'string' ? input.memberUid : '';
@@ -268,6 +270,12 @@ export async function removeMember(
     throw new HttpsError('not-found', 'That person is not in the campaign.');
   }
   await detachMember(db, campaign.id, memberUid);
+  // They know the old code, so it stops working and the campaign gets a new one.
+  const joinCode = await reserveCode(db, 'joinCodes', { campaignId: campaign.id }, random);
+  const batch = db.batch();
+  batch.update(campaign.ref, { joinCode });
+  batch.delete(db.doc(`joinCodes/${campaign.get('joinCode')}`));
+  await batch.commit();
 }
 
 export async function deleteCampaign(

@@ -109,7 +109,8 @@ export async function reserve(
           : `You have used all ${allowance} AI requests for this month. They renew on the 1st.`,
       );
     }
-    tx.set(usage, { month, ai: used + 1, updatedAt: now.getTime() });
+    // Merged: the same record counts the AI Warden's turns.
+    tx.set(usage, { month, ai: used + 1, updatedAt: now.getTime() }, { merge: true });
     return { used: used + 1, allowance };
   });
   await (total.get('day') === day
