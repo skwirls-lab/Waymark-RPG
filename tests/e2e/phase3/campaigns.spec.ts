@@ -4,6 +4,7 @@ import {
   expectNoSeriousAccessibilityIssues,
   expectNoSidewaysScroll,
   joinWithCode,
+  openTab,
   signInAsAccount,
   signInAsGuest,
   startCampaign,
@@ -50,6 +51,8 @@ test.describe('phase 3: gathering in a campaign', () => {
     await signInAsAccount(warden, 'Dana');
     const code = await startCampaign(warden, CAMPAIGN, 'Dana');
     await expect(warden.getByText('You are the Warden')).toBeVisible();
+    await openTab(warden, 'Group');
+    await warden.getByText('Show a picture to scan').click();
     await expect(warden.getByRole('img', { name: /QR code/ })).toBeVisible();
     await expectNoSeriousAccessibilityIssues(warden);
     await expectNoSidewaysScroll(warden);
@@ -62,7 +65,9 @@ test.describe('phase 3: gathering in a campaign', () => {
     await sam.getByRole('link', { name: /All characters/ }).click();
     await joinWithCode(sam, code, 'Sam', CAMPAIGN);
     await sam.getByRole('button', { name: 'Bring Wren in' }).click();
-    await expect(sam.getByTestId('summary-Wren')).toContainText('played by Sam');
+    await expect(sam.getByRole('region', { name: 'Wren, your character' })).toBeVisible();
+    await openTab(warden, 'Play');
+    await expect(warden.getByTestId('summary-Wren')).toContainText('played by Sam');
     await expectNoSeriousAccessibilityIssues(sam);
 
     // A guest follows the join link while signed out, signs in as a guest, and lands on the join form.
@@ -79,8 +84,9 @@ test.describe('phase 3: gathering in a campaign', () => {
     await addWardenCharacter(warden, 'Pip');
 
     // Everyone sees both summaries, with HP.
-    for (const device of [warden, sam, jo]) {
+    for (const device of [warden, jo])
       await expect(device.getByTestId('summary-Wren')).toContainText('HP 4 of 4');
+    for (const device of [warden, sam, jo]) {
       await expect(device.getByTestId('summary-Pip')).toContainText('HP 3 of 3');
     }
     // Only the Warden can open the Warden-run character or see the join code.
@@ -104,14 +110,16 @@ test.describe('phase 3: gathering in a campaign', () => {
     await sam.goto(wrenUrl);
     await sam.getByRole('link', { name: /All characters/ }).click();
     await sam.getByRole('link', { name: new RegExp(CAMPAIGN) }).click();
+    await openTab(sam, 'Group');
     await expect(sam.getByLabel(/^Ask me first/)).toBeChecked();
     await sam.getByLabel(/^Directly/).check();
+    await openTab(warden, 'Group');
     await expect(warden.getByText('player · Warden may change their sheet')).toBeVisible();
   });
 
   test('a bad join code is refused with a clear message', async ({ page }) => {
     await signInAsGuest(page);
-    await page.getByRole('button', { name: 'Join with a code' }).click();
+    await page.getByRole('button', { name: 'Join a game' }).click();
     await page.getByLabel('Join code').fill('ZZZZZZ');
     await page.getByLabel('Your name').fill('Jo');
     await page.getByRole('button', { name: 'Join', exact: true }).click();
@@ -122,7 +130,7 @@ test.describe('phase 3: gathering in a campaign', () => {
     await signInAsAccount(page, 'Dana');
     await startCampaign(page, CAMPAIGN, 'Dana');
     await page.getByRole('link', { name: /Home/ }).click();
-    await page.getByRole('button', { name: 'Start a campaign' }).click();
+    await page.getByRole('button', { name: 'Run a game' }).click();
     await page.getByLabel('Campaign name').fill('A second one');
     await page.getByRole('button', { name: 'Start campaign' }).click();
     await expect(page.getByRole('alert')).toContainText('A free account can run one campaign');
@@ -152,7 +160,8 @@ test.describe('phase 3: handing over and keeping', () => {
     // The guest redeems the code and now owns Pip, Fatigue and all.
     const jo = await newDevice(browser);
     await signInAsGuest(jo);
-    await jo.getByRole('button', { name: 'I have a hand-over code' }).click();
+    await jo.getByRole('button', { name: 'Join a game' }).click();
+    await jo.getByRole('button', { name: 'Use a hand-over code' }).click();
     await jo.getByLabel('Hand-over code').fill(handover);
     await jo.getByLabel('Your name').fill('Jo');
     await jo.getByRole('button', { name: 'Take over' }).click();
@@ -166,7 +175,8 @@ test.describe('phase 3: handing over and keeping', () => {
     // The code cannot be used again.
     const sam = await newDevice(browser);
     await signInAsGuest(sam);
-    await sam.getByRole('button', { name: 'I have a hand-over code' }).click();
+    await sam.getByRole('button', { name: 'Join a game' }).click();
+    await sam.getByRole('button', { name: 'Use a hand-over code' }).click();
     await sam.getByLabel('Hand-over code').fill(handover);
     await sam.getByLabel('Your name').fill('Sam');
     await sam.getByRole('button', { name: 'Take over' }).click();
@@ -202,6 +212,7 @@ test.describe('phase 3: leaving, removing and deleting', () => {
     await joinWithCode(sam, code, 'Sam', CAMPAIGN);
     await sam.getByRole('button', { name: 'Bring Wren in' }).click();
     await expect(warden.getByTestId('summary-Wren')).toBeVisible();
+    await openTab(warden, 'Group');
 
     const jo = await newDevice(browser);
     await signInAsGuest(jo);
@@ -209,14 +220,17 @@ test.describe('phase 3: leaving, removing and deleting', () => {
     await expect(warden.getByText('Jo', { exact: true })).toBeVisible();
 
     // Sam leaves: gone from the list, and Wren's summary goes too. Wren is still Sam's.
+    await openTab(sam, 'Group');
     await sam.getByRole('button', { name: 'Leave this campaign' }).click();
     await sam.getByRole('button', { name: 'Yes, leave' }).click();
     await expect(sam.getByText('You are not in a campaign yet.')).toBeVisible();
     await expect(sam.getByRole('link', { name: /Wren/ })).toBeVisible();
     await expect(warden.getByText('Sam', { exact: true })).toHaveCount(0);
+    await openTab(warden, 'Play');
     await expect(warden.getByTestId('summary-Wren')).toHaveCount(0);
 
     // The Warden removes Jo, who is shown the campaign is no longer theirs.
+    await openTab(warden, 'Group');
     await warden.getByRole('button', { name: 'Remove Jo' }).click();
     await warden.getByRole('button', { name: 'Yes, remove Jo' }).click();
     await expect(warden.getByText('Jo', { exact: true })).toHaveCount(0);
@@ -224,7 +238,7 @@ test.describe('phase 3: leaving, removing and deleting', () => {
 
     // The Warden deletes the campaign and can then start another.
     await warden.getByRole('button', { name: 'Delete this campaign' }).click();
-    await warden.getByRole('button', { name: 'Yes, delete' }).click();
+    await warden.getByRole('button', { name: 'Yes, delete it for everyone' }).click();
     await expect(warden.getByText('You are not in a campaign yet.')).toBeVisible();
     await startCampaign(warden, 'A new start', 'Dana');
   });

@@ -1,6 +1,7 @@
 import {
   RulesError,
   limitsOf,
+  publicFight,
   randomRng,
   type Character,
   type Fight,
@@ -33,7 +34,7 @@ export type WardenModelCall = WardenModel;
 
 /** Turns a month on the AI Warden plan: about twenty hours of play. */
 export const WARDEN_TURNS_PER_MONTH = 1000;
-const OFF = 'The AI Warden is not switched on yet.';
+const OFF = 'The in-app Warden is not switched on yet.';
 /** Longer than the function may run (two minutes), so a slow turn never loses its place. */
 const BUSY_MS = 130_000;
 /** How much of a long campaign the model is shown each turn. */
@@ -128,23 +129,6 @@ async function load(db: Firestore, campaignId: string): Promise<Loaded> {
   };
 }
 
-/** The fight as the players see it: who is where and whose turn it is, never the enemies' numbers. */
-export function publicFight(fight: Fight | null) {
-  return fight
-    ? {
-        round: fight.round,
-        turn: fight.turn,
-        combatants: fight.combatants.map(({ id, name, side, band, down }) => ({
-          id,
-          name,
-          side,
-          band,
-          down,
-        })),
-      }
-    : null;
-}
-
 /** Stores a finished turn: the changed sheets, the fight, the scene, and each event. */
 async function store(
   db: Firestore,
@@ -211,6 +195,7 @@ async function store(
       });
     });
     batch.set(campaign.collection('private').doc('fight'), { fight: after.fight });
+    batch.set(campaign.collection('shared').doc('fight'), { fight: publicFight(after.fight) });
     batch.set(campaign.collection('private').doc('scene'), {
       summary: after.scene.summary,
       dangers: after.scene.dangers,
@@ -270,7 +255,6 @@ async function store(
     batch.set(campaign.collection('shared').doc('play'), {
       pending: after.pending,
       suggestions,
-      fight: publicFight(after.fight),
       updatedAt: now,
     });
   });
@@ -312,7 +296,7 @@ async function begin(
     if (!limitsOf(entitlement.data()).aiWarden) {
       throw new HttpsError(
         'failed-precondition',
-        "This campaign's owner needs the AI Warden plan.",
+        "This campaign's host needs the In-app Warden plan.",
       );
     }
     if (Number(state.get('busyUntil') ?? 0) > now.getTime()) {
@@ -325,7 +309,7 @@ async function begin(
     if (used >= WARDEN_TURNS_PER_MONTH) {
       throw new HttpsError(
         'resource-exhausted',
-        "This month's AI Warden play time is used up. It renews on the 1st.",
+        "This month's play time with the in-app Warden is used up. It renews on the 1st.",
       );
     }
     tx.set(scene, { busyUntil: now.getTime() + BUSY_MS }, { merge: true });
@@ -351,7 +335,7 @@ export async function wardenTurn(
   if (!campaign.exists || !member.exists)
     throw new HttpsError('permission-denied', 'You are not in that campaign.');
   if (campaign.get('aiWarden') !== true)
-    throw new HttpsError('failed-precondition', 'This campaign is not run by the AI Warden.');
+    throw new HttpsError('failed-precondition', 'This campaign is not run by the in-app Warden.');
   if (!model) throw new HttpsError('failed-precondition', OFF);
   // The story moves only during a session, which the campaign's owner starts.
   const playing = await db.doc(`campaigns/${campaignId}/shared/session`).get();
@@ -359,7 +343,7 @@ export async function wardenTurn(
   if (!sessionId) {
     throw new HttpsError(
       'failed-precondition',
-      "No session is being played. The campaign's owner starts one.",
+      "No session is being played. The campaign's host starts one.",
     );
   }
 
@@ -387,6 +371,14 @@ export async function wardenTurn(
       }
       turnInput = { type: 'roll', value: Number(input.roll) };
     } else if (input.open === true) {
+      // The scene is opened once a session. After that the players speak first.
+      const begun = await db
+        .collection(`campaigns/${campaignId}/beats`)
+        .where('sessionId', '==', sessionId)
+        .where('kind', '==', 'narration')
+        .limit(1)
+        .get();
+      if (!begun.empty) throw new HttpsError('failed-precondition', 'The story has already begun.');
       turnInput = { type: 'open' };
     } else {
       const character = mine[0] ? loaded.session.party[mine[0]]!.name : who;
@@ -429,7 +421,7 @@ export async function setAiWarden(
   }
   const on = input.on === true;
   if (on && !limitsOf((await db.doc(`entitlements/${uid}`).get()).data()).aiWarden) {
-    throw new HttpsError('failed-precondition', 'An AI-run campaign needs the AI Warden plan.');
+    throw new HttpsError('failed-precondition', 'The in-app Warden needs the In-app Warden plan.');
   }
   await campaign.update({ aiWarden: on });
   // A session already under way is recorded as run by whoever is now running it.

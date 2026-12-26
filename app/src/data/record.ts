@@ -1,10 +1,12 @@
-import type {
-  Fight,
-  CustomAbility,
-  CustomAffinity,
-  CustomCreature,
-  CustomGear,
-  CustomOrigin,
+import {
+  publicFight,
+  type CustomAbility,
+  type CustomAffinity,
+  type CustomCreature,
+  type CustomGear,
+  type CustomOrigin,
+  type Fight,
+  type PublicFight,
 } from '@waymark/rules';
 import { useEffect, useState } from 'react';
 import { getDb } from '../firebase';
@@ -36,7 +38,7 @@ export interface Beat {
   cardId: string | null;
   byUid: string;
   /** What added it: the fight tracker, a roll, a change to a sheet, or an AI-run turn. None for a story beat. */
-  kind?: BeatKind | 'said' | 'narration' | 'result';
+  kind?: BeatKind | 'narration' | 'result';
   /** The session it happened in. Missing on beats from before sessions were kept. */
   sessionId?: string;
 }
@@ -135,8 +137,18 @@ export const saveNotes = (campaignId: string, text: string) =>
   put(campaignId, 'private/notes', { text });
 export const saveCreatures = (campaignId: string, list: CustomCreature[]) =>
   put(campaignId, 'private/creatures', { list });
-export const saveFight = (campaignId: string, fight: Fight | null) =>
-  put(campaignId, 'private/fight', { fight });
+/** Saves the fight twice: whole for the Warden, and without the enemies' numbers for everyone. */
+export async function saveFight(campaignId: string, fight: Fight | null): Promise<void> {
+  const { db, fs } = await tools();
+  const batch = fs.writeBatch(db);
+  const clean = (value: object) => JSON.parse(JSON.stringify(value)) as object;
+  batch.set(fs.doc(db, `campaigns/${campaignId}/private/fight`), clean({ fight }));
+  batch.set(
+    fs.doc(db, `campaigns/${campaignId}/shared/fight`),
+    clean({ fight: publicFight(fight) }),
+  );
+  await batch.commit();
+}
 
 /** Adds a story beat to the timeline, inside the session being played. */
 export const addBeat = (
@@ -354,21 +366,37 @@ export const useCreatures = (campaignId: string, enabled: boolean): CustomCreatu
 export const useFight = (campaignId: string, enabled: boolean): Fight | null =>
   useDoc(enabled ? `campaigns/${campaignId}/private/fight` : null, NO_FIGHT).fight;
 
-/** The timeline, oldest first. Players get only the beats that are not private. */
-export function useBeats(campaignId: string, isWarden: boolean): Beat[] {
-  const [beats, setBeats] = useState<Beat[]>([]);
-  useEffect(
-    () =>
-      watchCollection<Beat>(
-        `campaigns/${campaignId}/beats`,
-        (id, d) => ({ ...(d as Omit<Beat, 'id' | 'at'>), id, at: millis(d.at) }),
-        (items) => setBeats(inOrder(items)),
-        (fs) => (isWarden ? [] : [fs.where('private', '==', false)]),
-      ),
-    [campaignId, isWarden],
-  );
+/**
+ * One session's lines of the timeline, oldest first. Players get only the
+ * ones that are not private. A long campaign has thousands of lines, so they
+ * are only ever loaded a session at a time. `undefined` until the first answer.
+ */
+export function useSessionBeats(
+  campaignId: string,
+  sessionId: string | null,
+  isWarden: boolean,
+): Beat[] | undefined {
+  const [beats, setBeats] = useState<Beat[]>();
+  useEffect(() => {
+    setBeats(undefined);
+    if (!sessionId) return;
+    return watchCollection<Beat>(
+      `campaigns/${campaignId}/beats`,
+      (id, d) => ({ ...(d as Omit<Beat, 'id' | 'at'>), id, at: millis(d.at) }),
+      (items) => setBeats(inOrder(items)),
+      (fs) => [
+        fs.where('sessionId', '==', sessionId),
+        ...(isWarden ? [] : [fs.where('private', '==', false)]),
+      ],
+    );
+  }, [campaignId, sessionId, isWarden]);
   return beats;
 }
+
+/** The fight under way, as everyone may see it, or `null`. */
+export const usePublicFight = (campaignId: string): PublicFight | null =>
+  useDoc(`campaigns/${campaignId}/shared/fight`, NO_PUBLIC_FIGHT).fight;
+const NO_PUBLIC_FIGHT = { fight: null as PublicFight | null };
 
 /** Cards by name. Players get only those the Warden has revealed. */
 export function useCards(campaignId: string, isWarden: boolean): Card[] {

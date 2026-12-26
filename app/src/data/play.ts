@@ -1,17 +1,5 @@
-import type { Combatant, Fight } from '@waymark/rules';
 import { useEffect, useState } from 'react';
-import { call, watchCollection, watchDoc } from './campaigns';
-
-/** One line of an AI-run campaign's story. */
-export interface Turn {
-  id: string;
-  at: number;
-  order: number;
-  kind: 'player' | 'narration' | 'result';
-  who: string;
-  uid?: string;
-  text: string;
-}
+import { call, watchDoc } from './campaigns';
 
 /** A roll the game is waiting on a player for. */
 export interface PendingRoll {
@@ -21,36 +9,11 @@ export interface PendingRoll {
   label: string;
 }
 
-/** Who is where in a fight, and whose turn it is. Enemies' numbers are the Warden's. */
-export interface PublicFight {
-  round: number;
-  turn: Fight['turn'];
-  combatants: Pick<Combatant, 'id' | 'name' | 'side' | 'band' | 'down'>[];
-}
-
 export interface PlayState {
   pending: PendingRoll | null;
   suggestions: string[];
-  /** The fight under way, as the players may see it. */
-  fight?: PublicFight | null;
 }
-const IDLE: PlayState = { pending: null, suggestions: [], fight: null };
-
-/** The story so far, oldest first. */
-export function useTurns(campaignId: string): Turn[] {
-  const [turns, setTurns] = useState<Turn[]>([]);
-  useEffect(
-    () =>
-      watchCollection<Turn>(
-        `campaigns/${campaignId}/turns`,
-        (id, d) => ({ ...(d as Omit<Turn, 'id'>), id }),
-        (items) => setTurns(items.sort((a, b) => a.at - b.at || a.order - b.order)),
-        (fs) => [fs.orderBy('at', 'desc'), fs.limit(80)],
-      ),
-    [campaignId],
-  );
-  return turns;
-}
+const IDLE: PlayState = { pending: null, suggestions: [] };
 
 export function usePlayState(campaignId: string): PlayState {
   const [state, setState] = useState<PlayState>(IDLE);

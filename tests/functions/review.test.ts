@@ -123,6 +123,25 @@ describe('AI Warden turns and the people around them', () => {
     await play('sam', { text: 'We go on.' }, scripted(reply('You do.')));
     expect((await db.doc(`campaigns/${cid}/shared/play`).get()).get('pending')).toBeNull();
   });
+  it('the scene is opened once a session, however many people press the button', async () => {
+    await play('sam', { open: true }, scripted(reply('Dusk.')));
+    await expect(play('jo', { open: true }, scripted(reply('Dawn.')))).rejects.toThrow(
+      'already begun',
+    );
+  });
+  it('the fight is stored whole for the Warden and without numbers for the players', async () => {
+    const start = reply('Wolves!', [
+      {
+        name: 'start_fight',
+        args: { enemies: [{ creature: 'Wolf', count: 1 }], surprise: 'party' },
+      },
+    ]);
+    await play('sam', { text: 'go' }, scripted(start, reply('They circle.')), [5]);
+    const seen = (await db.doc(`campaigns/${cid}/shared/fight`).get()).get('fight');
+    expect(seen).toMatchObject({ round: 1, turn: 'early' });
+    expect(JSON.stringify(seen)).not.toMatch(/hp|armor|str/);
+    expect((await db.doc(`campaigns/${cid}/private/fight`).get()).get('fight').round).toBe(1);
+  });
   it('summaries of earlier sessions reach the model', async () => {
     await db
       .doc(`campaigns/${cid}/sessions/s0`)

@@ -218,3 +218,25 @@ export function resolveMorale(fight: Fight, d20: number): FightResult {
       : 'They lose their nerve. They run, surrender, or try to make a deal.',
   };
 }
+
+/** The fight as the players see it: who is where and whose turn it is, never the enemies' numbers. */
+export interface PublicFight {
+  round: number;
+  turn: Fight['turn'];
+  combatants: Pick<Combatant, 'id' | 'name' | 'side' | 'band' | 'down'>[];
+}
+export function publicFight(fight: Fight | null): PublicFight | null {
+  return fight
+    ? {
+        round: fight.round,
+        turn: fight.turn,
+        combatants: fight.combatants.map(({ id, name, side, band, down }) => ({
+          id,
+          name,
+          side,
+          band,
+          down,
+        })),
+      }
+    : null;
+}

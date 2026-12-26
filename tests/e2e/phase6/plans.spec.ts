@@ -4,6 +4,7 @@ import {
   expectNoSeriousAccessibilityIssues,
   expectNoSidewaysScroll,
   readFromEmulator,
+  openPart,
   signInAsAccount,
   signInAsGuest,
   startCampaign,
@@ -96,12 +97,12 @@ test.describe('phase 6: plans', () => {
     // The campaign not chosen can be read, and not changed.
     await page.getByRole('link', { name: /The Rope Bridge/ }).click();
     await expect(page.getByText('This campaign is read-only.')).toBeVisible();
-    await page.getByRole('tab', { name: 'Story' }).click();
+    await openPart(page, 'Setting and plans');
     await expect(page.getByRole('button', { name: 'Save the setting' })).toBeDisabled();
     await expectNoSeriousAccessibilityIssues(page);
     await home(page);
     await page.getByRole('link', { name: /The Drowned Valley/ }).click();
-    await page.getByRole('tab', { name: 'Story' }).click();
+    await openPart(page, 'Setting and plans');
     await expect(page.getByRole('button', { name: 'Save the setting' })).toBeEnabled();
     await home(page);
 

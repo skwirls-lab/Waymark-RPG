@@ -1,21 +1,21 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import {
   expectNoSeriousAccessibilityIssues,
   expectNoSidewaysScroll,
+  openPart,
+  openTab,
   signInAsAccount,
   startCampaign,
 } from '../helpers';
 
 test.describe.configure({ timeout: 120_000 });
 
-const openTab = (page: Page, name: string) => page.getByRole('tab', { name }).click();
-
 test('a Warden plans a session on cards, runs its fight from the card, and the timeline keeps up', async ({
   page,
 }) => {
   await signInAsAccount(page, 'Dana');
   await startCampaign(page, 'The Drowned Valley', 'Dana');
-  await openTab(page, 'Story');
+  await openPart(page, 'Setting and plans');
 
   // A session to plan for.
   await page.getByRole('button', { name: 'Add a plan' }).click();
@@ -23,6 +23,7 @@ test('a Warden plans a session on cards, runs its fight from the card, and the t
   await session.getByLabel('Plan title').fill('The Rope Bridge');
   await session.getByRole('button', { name: 'Save plan' }).click();
 
+  await openPart(page, 'Cards');
   // A fight card: who is in it, and which session it belongs to.
   await page.getByRole('button', { name: 'New card' }).click();
   const card = page.getByRole('form', { name: 'New card' });
@@ -59,13 +60,15 @@ test('a Warden plans a session on cards, runs its fight from the card, and the t
   await page.getByLabel('Show').selectOption({ label: 'Every card' });
 
   // Telling the table about a planned card reveals it in the same step.
+  await openTab(page, 'Play');
   const beat = page.getByRole('form', { name: 'Add a story beat' });
   await beat.getByLabel('What just happened?').fill('Something moved in the reeds.');
   await beat.getByLabel('About (optional)').selectOption({ label: 'The thing in the reeds' });
   await expect(
     beat.getByLabel('Reveal The thing in the reeds to the players as well'),
   ).toBeChecked();
-  await beat.getByRole('button', { name: 'Add to the timeline' }).click();
+  await beat.getByRole('button', { name: 'Add to the story' }).click();
+  await openPart(page, 'Cards');
   await expect(page.getByTestId('card-The thing in the reeds')).toContainText('Met');
 
   // The fight starts from its card, with its enemies, and opens the tracker.
@@ -78,12 +81,10 @@ test('a Warden plans a session on cards, runs its fight from the card, and the t
   await expect(page.getByText('Bandit 1 takes 2. HP 2 of 4.').first()).toBeVisible();
 
   // A story beat in the middle of the fight sits among the fight's own lines.
-  await openTab(page, 'Story');
   await beat.getByLabel('What just happened?').fill('Old Marrow shouted a warning from the ferry.');
-  await beat.getByRole('button', { name: 'Add to the timeline' }).click();
-  await openTab(page, 'Fight');
+  await beat.getByRole('button', { name: 'Add to the story' }).click();
   await page.getByRole('button', { name: 'End the fight' }).click();
-  await openTab(page, 'Story');
+  await openTab(page, 'Look back');
 
   const lines = page.getByRole('list', { name: /^Session 1,/ }).locator('li > p');
   await expect(lines).toHaveText([
@@ -94,6 +95,7 @@ test('a Warden plans a session on cards, runs its fight from the card, and the t
     'A fight began: Ambush at the bridge.',
     'Something moved in the reeds.',
   ]);
+  await openPart(page, 'Cards');
   await expect(page.getByTestId('card-Ambush at the bridge')).toContainText('Met');
   await expectNoSeriousAccessibilityIssues(page);
 });
@@ -184,7 +186,7 @@ test("loot on a card is a piece of the world's gear, and is handed to a characte
   await expect(page.getByTestId('summary-Pip')).toBeVisible();
 
   // Gear made in the workshop.
-  await openTab(page, 'Workshop');
+  await openPart(page, 'Workshop');
   await page.getByRole('button', { name: 'New item' }).click();
   const gear = page.getByRole('form', { name: 'New gear' });
   await gear.getByLabel('Item name').fill('Tide hook');
@@ -193,7 +195,7 @@ test("loot on a card is a piece of the world's gear, and is handed to a characte
   await expect(page.getByText(/Tide hook saved/)).toBeVisible();
 
   // A loot card that is that piece of gear.
-  await openTab(page, 'Story');
+  await openPart(page, 'Cards');
   await page.getByRole('button', { name: 'New card' }).click();
   const card = page.getByRole('form', { name: 'New card' });
   await card.getByLabel('Kind').selectOption('item');

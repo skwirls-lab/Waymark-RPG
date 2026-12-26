@@ -100,13 +100,13 @@ describe('handing a campaign to the AI Warden', () => {
     );
     await db.doc('entitlements/dana').set({ plan: 'paid', status: 'active' });
     await expect(setAiWarden(db, 'dana', { campaignId: cid, on: true })).rejects.toThrow(
-      'needs the AI Warden plan',
+      'needs the In-app Warden plan',
     );
     expect(await setAiWarden(db, 'dana', { campaignId: cid, on: false })).toEqual({
       aiWarden: false,
     });
     await expect(play('sam', { text: 'Hello' }, scripted(reply('Hi')))).rejects.toThrow(
-      'not run by the AI Warden',
+      'not run by the in-app Warden',
     );
   });
 
@@ -128,7 +128,7 @@ describe('handing a campaign to the AI Warden', () => {
     );
     await db.doc('entitlements/dana').set({ plan: 'free', status: 'none' });
     await expect(play('sam', { text: 'Hello' }, scripted(reply('Hi')))).rejects.toThrow(
-      'needs the AI Warden plan',
+      'needs the In-app Warden plan',
     );
   });
 });
@@ -311,7 +311,7 @@ describe('limits', () => {
     });
     await db.doc('usage/dana').set({ wardenMonth: '2026-11', warden: WARDEN_TURNS_PER_MONTH });
     await expect(play('sam', { text: 'More' }, scripted(reply('Hi')))).rejects.toThrow(
-      'play time is used up',
+      'is used up. It renews on the 1st',
     );
     await play(
       'sam',

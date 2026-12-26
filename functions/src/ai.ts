@@ -30,8 +30,8 @@ export interface Message {
 export type ModelCall = (messages: Message[]) => Promise<{ text: string; cost?: number }>;
 
 export const SITE = 'https://waymark-rpg.web.app';
-const OFF = 'AI help is not switched on yet.';
-const UNUSABLE = 'The AI did not return something usable, so nothing was saved. Try again.';
+const OFF = 'Suggestions are not switched on yet.';
+const UNUSABLE = 'Nothing usable came back, so nothing was saved. Try again.';
 
 export function openRouterCaller(key: string, model: string): ModelCall {
   return async (messages) => {
@@ -49,11 +49,13 @@ export function openRouterCaller(key: string, model: string): ModelCall {
         temperature: 0.8,
         max_tokens: 1200,
         usage: { include: true },
+        // Only providers that do not keep or train on what is sent. The privacy policy says so.
+        provider: { data_collection: 'deny' },
       }),
     });
     if (!response.ok) {
       console.error('The model service refused a request', response.status);
-      throw new HttpsError('unavailable', 'The AI service did not answer. Try again in a moment.');
+      throw new HttpsError('unavailable', 'No answer came back. Try again in a moment.');
     }
     const body = (await response.json()) as {
       choices?: { message?: { content?: unknown } }[];
@@ -90,7 +92,7 @@ export async function reserve(
   if (limits.dailyCap !== undefined && today >= limits.dailyCap) {
     throw new HttpsError(
       'resource-exhausted',
-      'AI help has been very busy today and is resting. Try again tomorrow.',
+      'Suggestions have been very busy today and are resting. Try again tomorrow.',
     );
   }
 
@@ -105,8 +107,8 @@ export async function reserve(
       throw new HttpsError(
         'resource-exhausted',
         limits.guest
-          ? `A guest has ${allowance} AI requests a month, and you have used them. Create an account for more.`
-          : `You have used all ${allowance} AI requests for this month. They renew on the 1st.`,
+          ? `A guest has ${allowance} suggestions a month, and you have used them. Create an account for more.`
+          : `You have used all ${allowance} suggestions for this month. They renew on the 1st.`,
       );
     }
     // Merged: the same record counts the AI Warden's turns.
@@ -165,7 +167,7 @@ async function prepareCampaign(
   if (!campaign.exists || campaign.get('wardenUid') !== uid) {
     throw new HttpsError(
       'permission-denied',
-      'Only the Warden of a campaign can use AI help for it.',
+      'Only the Warden of a campaign can ask for suggestions for it.',
     );
   }
   const [brief, content, creatures, cards] = await Promise.all([
@@ -370,7 +372,7 @@ export async function aiHelp(
 ): Promise<AiAnswer> {
   const action = AI_ACTIONS.find((a) => a === input.action);
   if (!action)
-    throw new HttpsError('invalid-argument', 'That is not something the AI can help with.');
+    throw new HttpsError('invalid-argument', 'That is not something the app can suggest.');
   if (!model) throw new HttpsError('failed-precondition', OFF);
 
   let prepared: Prepared;

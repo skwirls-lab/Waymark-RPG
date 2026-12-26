@@ -187,6 +187,7 @@ export function SheetView({
     <main className="screen sheet-screen">
       <p className="back">
         <Link to={back.to}>← {back.label}</Link>
+        {doc.campaignId && <Link to={`/k/${doc.campaignId}?tab=play`}>Back to the game</Link>}
         <Link to="/rules" className="rules-link">
           Rules
         </Link>

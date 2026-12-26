@@ -74,10 +74,10 @@ test("notes, dice and the Warden's changes all keep out of each other's way", as
   await buildWren(player);
   await player.getByRole('link', { name: /All characters/ }).click();
   await joinWithCode(player, code, 'Sam', 'The Race');
-  await player.getByRole('button', { name: 'Bring Wren in' }).click();
   await player.getByRole('radio', { name: /Directly/ }).check();
+  await player.getByRole('button', { name: 'Bring Wren in' }).click();
   await expect(warden.getByTestId('summary-Wren')).toBeVisible();
-  await player.getByRole('link', { name: 'Wren', exact: true }).click();
+  await player.getByRole('link', { name: 'Full sheet' }).click();
 
   // The Warden harms Wren while the player is in the middle of a note.
   const note = 'The man at the ferry cut the ropes, and he knows that I saw him do it.';
@@ -110,7 +110,7 @@ test("notes, dice and the Warden's changes all keep out of each other's way", as
   await player.getByRole('button', { name: 'Make a save' }).click();
   await player.getByLabel('Dexterity save').fill('13');
   await player.getByRole('button', { name: 'Close' }).click();
-  await warden.getByRole('tab', { name: 'Story' }).click();
+  await warden.getByRole('tab', { name: 'Look back' }).click();
   const timeline = warden.getByRole('list', { name: 'Session 1, newest first' });
   await expect(timeline.getByText(/^Wren rolled d20: \d+\.$/)).toBeVisible();
   const save = timeline.getByRole('listitem').filter({

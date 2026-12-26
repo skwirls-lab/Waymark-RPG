@@ -6,9 +6,9 @@ import {
   freeSlots,
   status,
   type Character,
+  type PublicFight,
 } from '@waymark/rules';
 import { Link } from 'react-router-dom';
-import type { PublicFight } from '../data/play';
 
 const TROUBLE: Record<string, string> = {
   dead: 'Dead',
@@ -121,7 +121,7 @@ export function FightStrip({ fight, mine }: { fight: PublicFight; mine?: string 
   })).filter((band) => band.who.length > 0);
   return (
     <section className="fight-strip" aria-label="The fight">
-      <p className="turn">
+      <p className="whose-turn">
         <span className="eyebrow">Round {fight.round}</span>
         <strong>{TURN_LABEL[fight.turn]}</strong>
       </p>

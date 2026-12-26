@@ -245,7 +245,7 @@ service cloud.firestore {
       // Abilities and gear. The Warden writes; every member reads.
       match /shared/{docId} {
         allow read: if isMember(campaignId);
-        allow write: if wardenMayWrite(campaignId) && docId in ['brief', 'content', 'session'];
+        allow write: if wardenMayWrite(campaignId) && docId in ['brief', 'content', 'session', 'fight'];
       }
 
       // The Warden's own working papers: private notes, creatures, and the
@@ -283,7 +283,7 @@ service cloud.firestore {
         function beatOk() {
           let d = request.resource.data;
           return d.keys().hasOnly(['at', 'text', 'milestone', 'private', 'cardId', 'byUid', 'kind', 'sessionId'])
-            && d.get('kind', 'fight') in ['fight', 'roll', 'change']
+            && d.get('kind', 'fight') in ['fight', 'roll', 'change', 'said']
             && d.text is string && d.text.size() > 0 && d.text.size() <= 2000
             && d.milestone is bool
             && d.private is bool
@@ -298,11 +298,12 @@ service cloud.firestore {
           || (isMember(campaignId) && resource.data.private == false);
         allow create: if wardenMayWrite(campaignId) && beatOk() && inSession()
           && request.resource.data.at == request.time;
-        // A player's own rolls and sheet changes go on the timeline too: in the
-        // open, never a milestone, and under their own name.
+        // A player's own rolls and sheet changes go on the timeline too, and what
+        // their character does and says: in the open, never a milestone, and
+        // under their own name.
         allow create: if isMember(campaignId) && beatOk() && inSession()
           && request.resource.data.at == request.time
-          && request.resource.data.kind in ['roll', 'change']
+          && request.resource.data.kind in ['roll', 'change', 'said']
           && request.resource.data.private == false
           && request.resource.data.milestone == false
           && request.resource.data.cardId == null

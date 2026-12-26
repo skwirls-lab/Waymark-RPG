@@ -342,7 +342,7 @@ export class NoSession extends Error {
 }
 
 /** What kind of line it is. A plain story beat has no kind. */
-export type BeatKind = 'fight' | 'roll' | 'change';
+export type BeatKind = 'fight' | 'roll' | 'change' | 'said';
 
 /**
  * Adds a line to the campaign's timeline, inside the session being played.

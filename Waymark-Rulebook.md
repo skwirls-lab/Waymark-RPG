@@ -46,7 +46,7 @@ Waymark can be played in whichever way suits your group, and you can mix them fr
 
 The rules are the same whichever you choose. Where this book says "write it on your character sheet", the app does the writing. Some players at a table can use the app while others use paper.
 
-The app can also take the Warden's chair. An **AI Warden** describes the world and plays everyone in it, for a group with nobody free to run the game, or for one person playing alone. It tells the story; the rules in this book, as the app applies them, still decide every roll. This part of the app is new and is still being tried out.
+The app can also take the Warden's chair. The **in-app Warden** describes the world and plays everyone in it, for a group with nobody free to run the game, or for one person playing alone. It tells the story; the rules in this book, as the app applies them, still decide every roll. This part of the app is new and is still being tried out.
 
 ### Reading the dice
 

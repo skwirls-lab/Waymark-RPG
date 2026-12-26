@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { useAccount, useTidyKeep } from '../data/account';
+import type { Membership } from '../data/campaigns';
+import { useSessions } from '../data/record';
 import { useMemberships } from '../data/useCampaign';
 import { useCharacterStore } from '../data/useCharacters';
 import { Logo } from '../Logo';
@@ -56,11 +58,68 @@ export function Home() {
             {problem}
           </p>
         )}
+        <h2 className="sr-only">What did you come to do?</h2>
+        <div className="doors">
+          <button
+            type="button"
+            className="door"
+            aria-expanded={form === 'join'}
+            onClick={() => setForm(form === 'join' ? null : 'join')}
+          >
+            <strong>Join a game</strong>
+            <span>I have a code</span>
+          </button>
+          <Link to="/story" className="door">
+            <strong>Play with the in-app Warden</strong>
+            <span>Alone, or with friends</span>
+          </Link>
+          <button
+            type="button"
+            className="door"
+            aria-expanded={form === 'start'}
+            onClick={() => setForm(form === 'start' ? null : 'start')}
+          >
+            <strong>Run a game</strong>
+            <span>I am the Warden</span>
+          </button>
+          {characters !== undefined && characters.length < limit ? (
+            <Link to="/new" className="door">
+              <strong>Make a character</strong>
+              <span>About ten minutes</span>
+            </Link>
+          ) : (
+            <Link to="/rules" className="door">
+              <strong>Look up a rule</strong>
+              <span>The whole rulebook</span>
+            </Link>
+          )}
+        </div>
+        {form === 'join' && (
+          <>
+            <JoinCampaignForm />
+            <p className="hint">
+              Taking over a character your Warden has been running?{' '}
+              <button type="button" className="link-button" onClick={() => setForm('redeem')}>
+                Use a hand-over code
+              </button>
+            </p>
+          </>
+        )}
+        {form === 'start' && <StartCampaignForm />}
+        {form === 'redeem' && <RedeemHandoverForm />}
+
+        <h2>Your campaigns</h2>
+        {memberships === undefined && <p className="muted">Loading…</p>}
+        {memberships?.length === 0 && <p className="muted">You are not in a campaign yet.</p>}
+        <ul className="character-list">
+          {memberships?.map((m) => (
+            <CampaignCard key={m.campaignId} membership={m} />
+          ))}
+        </ul>
+
         <h2>Your characters</h2>
         {characters === undefined && <p className="muted">Loading…</p>}
-        {characters?.length === 0 && (
-          <p className="lede">You have no character yet. Making one takes about ten minutes.</p>
-        )}
+        {characters?.length === 0 && <p className="muted">You have no character yet.</p>}
         <ul className="character-list">
           {characters?.map((c) => (
             <li key={c.id}>
@@ -80,70 +139,18 @@ export function Home() {
             </li>
           ))}
         </ul>
-        {characters !== undefined && characters.length < limit && (
-          <Link to="/new" className="button primary as-link">
-            Make a character
-          </Link>
-        )}
         {characters !== undefined && characters.length >= limit && account.plan === 'free' && (
           <p className="fineprint">
             A free account holds one character. Delete this one to make another, or{' '}
             <Link to="/account">see the paid plan</Link>.
           </p>
         )}
-        <h2>Your campaigns</h2>
-        {memberships === undefined && <p className="muted">Loading…</p>}
-        {memberships?.length === 0 && <p className="muted">You are not in a campaign yet.</p>}
-        <ul className="character-list">
-          {memberships?.map((m) => (
-            <li key={m.campaignId}>
-              <Link to={`/k/${m.campaignId}`} className="character-card">
-                <strong>{m.name}</strong>
-                <span className="muted">
-                  {m.role === 'warden' ? 'You are the Warden' : 'You are a player'}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-        <div className="button-row">
-          <button
-            type="button"
-            className="button small"
-            aria-expanded={form === 'join'}
-            onClick={() => setForm(form === 'join' ? null : 'join')}
-          >
-            Join with a code
-          </button>
-          <button
-            type="button"
-            className="button small"
-            aria-expanded={form === 'start'}
-            onClick={() => setForm(form === 'start' ? null : 'start')}
-          >
-            Start a campaign
-          </button>
-          <button
-            type="button"
-            className="button small"
-            aria-expanded={form === 'redeem'}
-            onClick={() => setForm(form === 'redeem' ? null : 'redeem')}
-          >
-            I have a hand-over code
-          </button>
-        </div>
-        {form === 'join' && <JoinCampaignForm />}
-        {form === 'start' && <StartCampaignForm />}
-        {form === 'redeem' && <RedeemHandoverForm />}
 
         <h2>Your worlds</h2>
         <p>
           Make your own Origins, Abilities, gear and creatures, and use them in any character or
-          campaign.
+          campaign. <Link to="/worlds">Open your worlds</Link>
         </p>
-        <Link to="/worlds" className="button small as-link">
-          Open your worlds
-        </Link>
 
         <AskRules />
         <p className="fineprint">
@@ -170,5 +177,36 @@ export function Home() {
         )}
       </main>
     </>
+  );
+}
+
+const ago = (at: number): string => {
+  const days = Math.floor((Date.now() - at) / 86_400_000);
+  return days < 1 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
+};
+
+/** A campaign, and whether anything is happening in it. */
+function CampaignCard({ membership: m }: { membership: Membership }) {
+  const { sessions, active, loaded } = useSessions(m.campaignId);
+  const last = sessions.at(-1);
+  return (
+    <li>
+      <Link to={`/k/${m.campaignId}`} className="character-card">
+        <strong>
+          {m.name}
+          {active && <span className="tag here">Being played now</span>}
+        </strong>
+        <span className="muted">
+          {m.role === 'warden' ? 'Yours' : 'You are a player'}
+          {!loaded
+            ? ''
+            : active
+              ? ` · Session ${active.number}: rejoin`
+              : last
+                ? ` · Last played ${ago(last.endedAt ?? last.startedAt)}`
+                : ' · Not started yet'}
+        </span>
+      </Link>
+    </li>
   );
 }

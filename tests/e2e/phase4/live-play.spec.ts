@@ -4,6 +4,7 @@ import {
   expectNoSeriousAccessibilityIssues,
   expectNoSidewaysScroll,
   joinWithCode,
+  openTab,
   readFromEmulator,
   signInAsAccount,
   signInAsGuest,
@@ -38,10 +39,10 @@ async function table(
   const sheetUrl = player.url();
   await player.getByRole('link', { name: /All characters/ }).click();
   await joinWithCode(player, code, 'Sam', CAMPAIGN);
+  if (options.direct) await player.getByLabel(/^Directly/).check();
   await player.getByRole('button', { name: 'Bring Wren in' }).click();
   await expect(warden.getByTestId('summary-Wren')).toContainText('played by Sam');
   if (options.direct) {
-    await player.getByLabel(/^Directly/).check();
     await expect(warden.getByTestId('summary-Wren')).not.toContainText('asks first');
   }
   await player.goto(sheetUrl);
@@ -78,7 +79,7 @@ test.describe('phase 4: the Warden changes a sheet directly', () => {
     expect(elapsed).toBeLessThan(2000);
 
     await expect(warden.getByRole('status')).toContainText('Wren took 2 damage. HP 2.');
-    await expect(warden.getByRole('list', { name: 'Latest on the timeline' })).toContainText(
+    await expect(warden.getByRole('list', { name: 'The story so far' })).toContainText(
       'Wren took 2 damage. HP 2.',
     );
     await expect(warden.getByTestId('summary-Wren')).toContainText('HP 2 of 4');
@@ -238,7 +239,7 @@ test.describe('phase 4: saves, blasts, the feed and presence', () => {
     await expect(
       warden.getByText('Wren rolled 9 against Dexterity 13: success.').first(),
     ).toBeVisible();
-    await expect(warden.getByRole('list', { name: 'Latest on the timeline' })).toContainText(
+    await expect(warden.getByRole('list', { name: 'The story so far' })).toContainText(
       'Wren rolled 9 against Dexterity 13: success.',
     );
   });
@@ -288,12 +289,14 @@ test.describe('phase 4: saves, blasts, the feed and presence', () => {
 
     // The player's own change is told to the table.
     await player.getByRole('button', { name: 'Add 1 Fatigue' }).click();
-    await expect(warden.getByRole('list', { name: 'Latest on the timeline' })).toContainText(
+    await expect(warden.getByRole('list', { name: 'The story so far' })).toContainText(
       'Wren: Gained 1 Fatigue.',
     );
 
     // Presence: the player has the sheet open.
-    await expect(warden.getByText('here now').first()).toBeVisible();
+    await openTab(warden, 'Group');
+    await expect(warden.getByText('here now')).toHaveCount(2);
+    await openTab(warden, 'Play');
 
     // A roll in the open, from the campaign page.
     await player.getByRole('link', { name: /All characters/ }).click();
@@ -302,10 +305,10 @@ test.describe('phase 4: saves, blasts, the feed and presence', () => {
       .getByRole('group', { name: 'Roll in the open' })
       .getByRole('button', { name: 'd20' })
       .click();
-    await expect(warden.getByRole('list', { name: 'Latest on the timeline' })).toContainText(
+    await expect(warden.getByRole('list', { name: 'The story so far' })).toContainText(
       /Sam rolled a d20: \d+/,
     );
-    await expect(player.getByRole('list', { name: 'Latest on the timeline' })).toContainText(
+    await expect(player.getByRole('list', { name: 'The story so far' })).toContainText(
       /Sam rolled a d20: \d+/,
     );
     await expectNoSeriousAccessibilityIssues(player);

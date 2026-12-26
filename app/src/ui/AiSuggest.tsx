@@ -5,6 +5,8 @@ import { askAi } from '../data/ai';
 interface Props<A extends AiAction> {
   action: A;
   campaignId: string;
+  /** The session a recap or filing works from. */
+  sessionId?: string;
   /** What the button says, such as "Suggest a creature". */
   label: string;
   /** Whether to offer a box for a few words about what is wanted. */
@@ -19,6 +21,7 @@ interface Props<A extends AiAction> {
 export function AiSuggest<A extends AiAction>({
   action,
   campaignId,
+  sessionId,
   label,
   hint = true,
   onProposal,
@@ -33,8 +36,8 @@ export function AiSuggest<A extends AiAction>({
     setBusy(true);
     setProblem(undefined);
     try {
-      const answer = await askAi(action, { campaignId, hint: words.trim() });
-      setCount(`${answer.used} of ${answer.allowance} AI requests used this month.`);
+      const answer = await askAi(action, { campaignId, sessionId, hint: words.trim() });
+      setCount(`${answer.used} of ${answer.allowance} suggestions used this month.`);
       onProposal(answer.proposal);
     } catch (error) {
       setProblem((error as Error).message);
@@ -76,8 +79,8 @@ export function AiSuggest<A extends AiAction>({
 export function AiNote() {
   return (
     <p className="note">
-      <strong>Suggested by AI.</strong> Check it and change what you like. Nothing is saved until
-      you save it.
+      <strong>A suggestion.</strong> Check it and change what you like. Nothing is saved until you
+      save it. <a href="https://waymark-rpg.web.app/about/#ai">Where these come from</a>
     </p>
   );
 }

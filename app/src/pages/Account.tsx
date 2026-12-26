@@ -28,7 +28,7 @@ const day = (at: number | null) =>
 const limitText = (used: number, limit: number) =>
   limit >= UNLIMITED ? `${used}, with no limit` : `${used} of ${limit}`;
 
-const PLAN_NAME = { free: 'Free', paid: 'Paid', 'ai-warden': 'AI Warden' } as const;
+const PLAN_NAME = { free: 'Free', paid: 'Paid', 'ai-warden': 'In-app Warden' } as const;
 
 /** Your plan, what you are using, and your data: export it or delete it. */
 export function Account() {
@@ -128,8 +128,8 @@ export function Account() {
               </li>
               <li>Campaigns you join as a player: no limit</li>
               <li data-testid="usage-ai">
-                AI help this month: {aiUsed} of{' '}
-                {user?.isAnonymous ? GUEST_AI_REQUESTS : limits.aiRequests} requests
+                Suggestions and summaries this month: {aiUsed} of{' '}
+                {user?.isAnonymous ? GUEST_AI_REQUESTS : limits.aiRequests}
               </li>
             </ul>
             {plan === 'free' ? (

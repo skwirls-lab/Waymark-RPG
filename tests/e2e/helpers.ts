@@ -104,7 +104,7 @@ export async function startCampaign(
   campaignName: string,
   wardenName: string,
 ): Promise<string> {
-  await page.getByRole('button', { name: 'Start a campaign' }).click();
+  await page.getByRole('button', { name: 'Run a game' }).click();
   const form = page.getByRole('form', { name: 'Start a campaign' });
   await form.getByLabel('Campaign name').fill(campaignName);
   await form.getByLabel('Your name').fill(wardenName);
@@ -114,7 +114,7 @@ export async function startCampaign(
   expect(code).toMatch(/^[A-Z2-9]{6}$/);
   // Play happens in sessions, so the group sits down to one straight away.
   await page.getByRole('button', { name: 'Start session 1' }).click();
-  await expect(page.getByTestId('session-status')).toContainText('Session 1 is being played.');
+  await expect(page.getByTestId('session-status')).toContainText('Session 1 is being played');
   return code;
 }
 
@@ -124,7 +124,7 @@ export async function joinWithCode(
   playerName: string,
   campaignName: string,
 ) {
-  await page.getByRole('button', { name: 'Join with a code' }).click();
+  await page.getByRole('button', { name: 'Join a game' }).click();
   const form = page.getByRole('form', { name: 'Join a campaign' });
   await form.getByLabel('Join code').fill(code);
   await form.getByLabel('Your name').fill(playerName);
@@ -156,4 +156,20 @@ export async function writeToEmulator(
     { headers: { Authorization: 'Bearer owner' }, data: { fields } },
   );
   expect(response.ok()).toBe(true);
+}
+
+/** Opens one of a campaign's places: Play, Prepare, Look back or Group. */
+export const openTab = (page: Page, name: 'Play' | 'Prepare' | 'Look back' | 'Group') =>
+  page.getByRole('tab', { name, exact: true }).click();
+
+/** Opens one part of Prepare. */
+export async function openPart(
+  page: Page,
+  name: 'Setting and plans' | 'Cards' | 'Workshop' | 'Notes',
+) {
+  await openTab(page, 'Prepare');
+  await page
+    .getByRole('navigation', { name: 'Prepare' })
+    .getByRole('button', { name, exact: true })
+    .click();
 }

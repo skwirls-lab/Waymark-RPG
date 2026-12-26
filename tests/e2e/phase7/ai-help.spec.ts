@@ -2,6 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   expectNoSeriousAccessibilityIssues,
   expectNoSidewaysScroll,
+  openPart,
+  openTab,
   signInAsAccount,
   signInAsGuest,
   startCampaign,
@@ -11,8 +13,6 @@ import {
 // The local emulator answers with a stand-in model that gives fixed replies,
 // so these tests need no real model and no key.
 test.describe.configure({ timeout: 120_000 });
-
-const openTab = (page: Page, name: string) => page.getByRole('tab', { name }).click();
 
 async function check(page: Page) {
   await expectNoSeriousAccessibilityIssues(page);
@@ -27,7 +27,7 @@ test.describe('phase 7: AI help', () => {
     await signInAsAccount(page, 'Dana');
     await startCampaign(page, 'The Drowned Valley', 'Dana');
     const uid = page.url().match(/\/k\/(.+)_1/)![1]!;
-    await openTab(page, 'Workshop');
+    await openPart(page, 'Workshop');
 
     // A creature: the proposal fills the form. It is not in the list until saved.
     const creatures = page.getByRole('region', { name: 'Creatures' });
@@ -36,8 +36,8 @@ test.describe('phase 7: AI help', () => {
     const form = page.getByRole('form', { name: 'New creature' });
     await expect(form.getByLabel('Creature name')).toHaveValue('Reed Stalker');
     await expect(form.getByLabel('HP')).toHaveValue('5');
-    await expect(creatures.getByText('Suggested by AI.')).toBeVisible();
-    await expect(creatures.getByText('1 of 30 AI requests used this month.')).toBeVisible();
+    await expect(creatures.getByText('A suggestion.')).toBeVisible();
+    await expect(creatures.getByText('1 of 30 suggestions used this month.')).toBeVisible();
     await expect(creatures.getByRole('listitem').filter({ hasText: 'Reed Stalker' })).toHaveCount(
       0,
     );
@@ -98,12 +98,12 @@ test.describe('phase 7: AI help', () => {
     await creatures.getByLabel('Anything in mind?').fill('broken');
     await creatures.getByRole('button', { name: 'Suggest a creature' }).click();
     await expect(creatures.getByRole('alert')).toContainText(
-      'did not return something usable, so nothing was saved',
+      'Nothing usable came back, so nothing was saved',
     );
     await expect(creatures.getByRole('listitem')).toHaveCount(1);
 
     // The story: a person for the cards, then a recap and filing from the timeline.
-    await openTab(page, 'Story');
+    await openPart(page, 'Cards');
     await page.getByRole('button', { name: 'Suggest a person' }).click();
     const card = page.getByRole('form', { name: 'New card' });
     await expect(card.getByLabel('Name', { exact: true })).toHaveValue('Hesta Vole');
@@ -112,9 +112,11 @@ test.describe('phase 7: AI help', () => {
     await card.getByRole('button', { name: 'Save card' }).click();
     await expect(page.getByTestId('card-Hesta Vole')).toContainText('Planned');
 
+    await openTab(page, 'Play');
     const beat = page.getByRole('form', { name: 'Add a story beat' });
     await beat.getByLabel('What just happened?').fill('The bridge fell as they crossed.');
-    await beat.getByRole('button', { name: 'Add to the timeline' }).click();
+    await beat.getByRole('button', { name: 'Add to the story' }).click();
+    await openTab(page, 'Look back');
     await page.getByRole('button', { name: 'Recap the session' }).click();
     const recap = page.getByRole('group', { name: 'Suggested recap' });
     await expect(recap.getByLabel('Recap')).toHaveValue(
@@ -132,34 +134,38 @@ test.describe('phase 7: AI help', () => {
     const filing = page.getByRole('group', { name: 'Suggested filing' });
     await expect(filing.getByText('Who cut the ropes?')).toBeVisible();
     await expect(filing.getByText('Hesta Vole')).toBeVisible();
-    await expect(page.getByTestId('card-Who cut the ropes?')).toHaveCount(0);
     await check(page);
     await filing.getByRole('button', { name: 'Add a card for Who cut the ropes?' }).click();
-    await expect(page.getByTestId('card-Who cut the ropes?')).toContainText('Planned');
     await filing.getByRole('button', { name: 'Skip the change to Hesta Vole' }).click();
-    await expect(page.getByTestId('card-Hesta Vole')).toContainText('Planned');
     await expect(filing.getByRole('listitem')).toHaveCount(0);
+    await openPart(page, 'Cards');
+    await expect(page.getByTestId('card-Who cut the ropes?')).toContainText('Planned');
+    await expect(page.getByTestId('card-Hesta Vole')).toContainText('Planned');
 
     // The count on the Account page: six requests that worked, none for the one that failed.
     await page.getByRole('link', { name: '← Home' }).click();
     await page.getByRole('link', { name: 'Account' }).click();
-    await expect(page.getByTestId('usage-ai')).toHaveText('AI help this month: 7 of 30 requests');
+    await expect(page.getByTestId('usage-ai')).toHaveText(
+      'Suggestions and summaries this month: 7 of 30',
+    );
 
     // When the month's allowance is used up, the button says so.
     await writeToEmulator(request, `usage/${uid}`, {
       month: new Date().toISOString().slice(0, 7),
       ai: 30,
     });
-    await expect(page.getByTestId('usage-ai')).toHaveText('AI help this month: 30 of 30 requests');
+    await expect(page.getByTestId('usage-ai')).toHaveText(
+      'Suggestions and summaries this month: 30 of 30',
+    );
     await page.getByRole('link', { name: '← Home' }).click();
     await page.getByRole('link', { name: /The Drowned Valley/ }).click();
-    await openTab(page, 'Workshop');
+    await openPart(page, 'Workshop');
     await page
       .getByRole('region', { name: 'Creatures' })
       .getByRole('button', { name: 'Suggest a creature' })
       .click();
     await expect(page.getByRole('region', { name: 'Creatures' }).getByRole('alert')).toHaveText(
-      'You have used all 30 AI requests for this month. They renew on the 1st.',
+      'You have used all 30 suggestions for this month. They renew on the 1st.',
     );
   });
 
@@ -183,6 +189,8 @@ test.describe('phase 7: AI help', () => {
     await form.getByRole('button', { name: 'Ask' }).click();
     await expect(answer).toContainText('I could not find anything in the rulebook about that.');
     await page.getByRole('link', { name: 'Account' }).click();
-    await expect(page.getByTestId('usage-ai')).toHaveText('AI help this month: 1 of 5 requests');
+    await expect(page.getByTestId('usage-ai')).toHaveText(
+      'Suggestions and summaries this month: 1 of 5',
+    );
   });
 });

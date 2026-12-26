@@ -3,6 +3,8 @@ import {
   expectNoSeriousAccessibilityIssues,
   expectNoSidewaysScroll,
   joinWithCode,
+  openPart,
+  openTab,
   signInAsAccount,
   signInAsGuest,
   startCampaign,
@@ -17,8 +19,6 @@ test.describe.configure({ timeout: 120_000 });
 async function newDevice(browser: Browser): Promise<Page> {
   return (await browser.newContext(test.info().project.use)).newPage();
 }
-
-const openTab = (page: Page, name: string) => page.getByRole('tab', { name }).click();
 
 async function check(page: Page) {
   await expectNoSeriousAccessibilityIssues(page);
@@ -41,8 +41,8 @@ test.describe('phase 5: the campaign record', () => {
     browser,
   }) => {
     const { player } = await table(warden, browser);
-    await openTab(warden, 'Story');
-    await openTab(player, 'Story');
+    await openPart(warden, 'Setting and plans');
+    await openTab(player, 'Look back');
     await expect(player.getByText('The Warden has not written a setting yet.')).toBeVisible();
 
     // The brief: the setting, and one session's mission.
@@ -60,6 +60,7 @@ test.describe('phase 5: the campaign record', () => {
     await expect(player.getByText('Cross the gorge before dark.')).toBeVisible();
 
     // A planned card with a private note: the player sees nothing of it.
+    await openPart(warden, 'Cards');
     await warden.getByRole('button', { name: 'New card' }).click();
     const card = warden.getByRole('form', { name: 'New card' });
     await card.getByLabel('Name', { exact: true }).fill('Old Marrow');
@@ -72,13 +73,15 @@ test.describe('phase 5: the campaign record', () => {
     await expect(player.getByText('Nothing has been revealed yet.')).toBeVisible();
 
     // Beats during the session: one for everyone, one for the Warden alone.
+    await openTab(warden, 'Play');
     const beat = warden.getByRole('form', { name: 'Add a story beat' });
     await beat.getByLabel('What just happened?').fill('The bridge fell with Wren on it.');
     await beat.getByLabel('Milestone').check();
-    await beat.getByRole('button', { name: 'Add to the timeline' }).click();
+    await beat.getByRole('button', { name: 'Add to the story' }).click();
     await beat.getByLabel('What just happened?').fill('Marrow was seen with a knife.');
     await beat.getByLabel('Only I can see this').check();
-    await beat.getByRole('button', { name: 'Add to the timeline' }).click();
+    await beat.getByRole('button', { name: 'Add to the story' }).click();
+    await openTab(warden, 'Look back');
     const wardenBeats = warden.getByRole('list', { name: /^Session 1,/ }).getByRole('listitem');
     await expect(wardenBeats).toHaveCount(2);
     await expect(wardenBeats.first()).toContainText('Marrow was seen with a knife.');
@@ -89,6 +92,7 @@ test.describe('phase 5: the campaign record', () => {
     await expect(player.getByText('Marrow was seen with a knife.')).toHaveCount(0);
 
     // Revealed: the card appears for the player, without the private note.
+    await openPart(warden, 'Cards');
     await warden.getByRole('button', { name: 'Reveal Old Marrow to players' }).click();
     await expect(player.getByTestId('card-Old Marrow')).toContainText('Keeps the ferry.');
     await expect(player.getByTestId('card-Old Marrow')).toContainText('Met');
@@ -96,6 +100,7 @@ test.describe('phase 5: the campaign record', () => {
     await expect(player.getByRole('button', { name: /Reveal|Edit|New card/ })).toHaveCount(0);
 
     // The Warden's own notes.
+    await openPart(warden, 'Notes');
     await warden
       .getByRole('textbox', { name: 'Private notes' })
       .fill('Next time: the ferry at night.');
@@ -107,11 +112,12 @@ test.describe('phase 5: the campaign record', () => {
 
     // It is all still there after a reload.
     await warden.reload();
-    await expect(warden.getByLabel('Setting and backdrop')).toHaveValue(
-      'A valley flooded a lifetime ago.',
-    );
     await expect(warden.getByRole('textbox', { name: 'Private notes' })).toHaveValue(
       'Next time: the ferry at night.',
+    );
+    await openPart(warden, 'Setting and plans');
+    await expect(warden.getByLabel('Setting and backdrop')).toHaveValue(
+      'A valley flooded a lifetime ago.',
     );
   });
 
@@ -132,15 +138,14 @@ test.describe('phase 5: the campaign record', () => {
     const second = await newDevice(browser);
     await signIn(second);
     await second.goto(first.url());
-    await openTab(first, 'Story');
-    await openTab(second, 'Story');
 
     const add = async (page: Page, text: string) => {
       const form = page.getByRole('form', { name: 'Add a story beat' });
       await form.getByLabel('What just happened?').fill(text);
-      await form.getByRole('button', { name: 'Add to the timeline' }).click();
+      await form.getByRole('button', { name: 'Add to the story' }).click();
     };
-    const beats = (page: Page) => page.getByRole('list', { name: /^Session 1,/ }).locator('li > p');
+    const beats = (page: Page) =>
+      page.getByRole('list', { name: 'The story so far' }).locator('li > p');
 
     await add(first, 'They reached the gorge.');
     await expect(beats(second)).toHaveCount(1);
@@ -151,14 +156,14 @@ test.describe('phase 5: the campaign record', () => {
     await expect(beats(first)).toHaveCount(4);
     await expect(beats(second)).toHaveCount(4);
 
-    // Both devices settle on the same order, newest first, with the earlier beats in place.
+    // Both devices settle on the same order, oldest first, with the earlier beats in place.
     await expect(async () => {
       const [a, b] = await Promise.all([
         beats(first).allTextContents(),
         beats(second).allTextContents(),
       ]);
       expect(a).toEqual(b);
-      expect(a.slice(2)).toEqual(['The ferryman refused them.', 'They reached the gorge.']);
+      expect(a.slice(0, 2)).toEqual(['They reached the gorge.', 'The ferryman refused them.']);
     }).toPass();
     await second.reload();
     await expect(beats(second)).toHaveText(await beats(first).allTextContents());
@@ -169,7 +174,6 @@ test.describe("phase 5: the Warden's tools", () => {
   test('a fight runs from the first turn to a morale check', async ({ page: warden }) => {
     await signInAsAccount(warden, 'Dana');
     await startCampaign(warden, CAMPAIGN, 'Dana');
-    await openTab(warden, 'Fight');
 
     // Before the fight: how do they react?
     await warden.getByLabel(/^Reaction/).fill('2');
@@ -235,7 +239,7 @@ test.describe("phase 5: the Warden's tools", () => {
     browser,
   }) => {
     const { player } = await table(warden, browser);
-    await openTab(warden, 'Workshop');
+    await openPart(warden, 'Workshop');
 
     // An Origin, with the rulebook's advice shown as it is written.
     await warden.getByRole('button', { name: 'New Origin' }).click();
@@ -314,7 +318,7 @@ test.describe("phase 5: the Warden's tools", () => {
     await check(warden);
 
     // The player builds a character for this campaign with the new Origin and Ability.
-    await player.getByRole('link', { name: 'Make one' }).click();
+    await player.getByRole('link', { name: 'Make a character' }).click();
     const next = () => player.getByRole('button', { name: 'Next' }).click();
     await player.getByLabel('Strength').fill('9');
     await player.getByLabel('Dexterity').fill('13');
@@ -347,10 +351,8 @@ test.describe("phase 5: the Warden's tools", () => {
     await check(player);
 
     // The character is in the campaign at once, and the Warden can give it the world's gear.
-    // At laptop width the party is always in view and has no tab.
-    if (await warden.getByRole('tab', { name: 'Party' }).count()) await openTab(warden, 'Party');
+    await openTab(warden, 'Play');
     await expect(warden.getByTestId('summary-Orla')).toContainText('played by Sam');
-    await openTab(warden, 'Fight');
     await warden.getByRole('button', { name: 'Start a fight' }).click();
     await expect(
       warden.getByRole('form', { name: 'Add enemies' }).getByRole('option', { name: /Mud Lurker/ }),

@@ -24,7 +24,7 @@ test('on the deployed app a guest can sign in, start a campaign, and delete thei
   await expect(page.getByText('You have no character yet.')).toBeVisible({ timeout: 20_000 });
 
   // The server answers: starting a campaign goes through a Cloud Function.
-  await page.getByRole('button', { name: 'Start a campaign' }).click();
+  await page.getByRole('button', { name: 'Run a game' }).click();
   const form = page.getByRole('form', { name: 'Start a campaign' });
   await form.getByLabel('Campaign name').fill('Deploy check');
   await form.getByLabel('Your name').fill('Check');

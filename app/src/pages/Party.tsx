@@ -760,20 +760,13 @@ function BlastDialog({
 }
 
 const DICE: Die[] = [4, 6, 8, 10, 12, 20];
-const clock = (at: number) =>
-  new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-/** What was rolled and what changed, for everyone at the table, with dice anyone can roll in the open. */
 /** Dice rolled in the open. Each roll goes on the timeline for the whole table. */
 export function OpenDice({
   running,
-  latest,
   onRoll,
 }: {
   /** Whether a session is being played. Rolls are recorded only during one. */
   running: boolean;
-  /** The last few lines of the timeline, newest first. */
-  latest: { id: string; at: number; text: string }[];
   onRoll: (text: string) => void;
 }) {
   const [shown, setShown] = useState<string>();
@@ -804,16 +797,6 @@ export function OpenDice({
           ? 'Rolls go on the timeline, for everyone to see.'
           : 'No session is being played, so rolls are not recorded.'}
       </p>
-      {latest.length > 0 && (
-        <ol className="feed" aria-label="Latest on the timeline">
-          {latest.map((entry) => (
-            <li key={entry.id}>
-              <time dateTime={new Date(entry.at).toISOString()}>{clock(entry.at)}</time>
-              <span>{entry.text}</span>
-            </li>
-          ))}
-        </ol>
-      )}
     </section>
   );
 }

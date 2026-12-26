@@ -7,6 +7,7 @@ import { Campaign } from './pages/Campaign';
 import { JoinPage } from './pages/CampaignForms';
 import { Home } from './pages/Home';
 import { Sheet, WardenSheet } from './pages/Sheet';
+import { StartStory } from './pages/StartStory';
 import { WorldEditor, Worlds } from './pages/Worlds';
 
 // The rulebook's text is large, so it is fetched only when someone opens it.
@@ -31,6 +32,7 @@ export default function SignedIn() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/new" element={<Builder />} />
+        <Route path="/story" element={<StartStory />} />
         <Route path="/account" element={<Account />} />
         <Route
           path="/rules"

@@ -3,6 +3,7 @@ import {
   buildWren,
   expectNoSeriousAccessibilityIssues,
   expectNoSidewaysScroll,
+  openTab,
   signInAsAccount,
   startCampaign,
   writeToEmulator,
@@ -15,15 +16,16 @@ test("a player's character and the fight are beside the story", async ({ page, r
   await startCampaign(page, 'The Reeds', 'Ivy');
   const uid = page.url().match(/\/k\/(.+)_1/)![1]!;
   await writeToEmulator(request, `entitlements/${uid}`, { plan: 'ai-warden', status: 'active' });
-  await page.getByRole('button', { name: 'Let the AI run this campaign' }).click();
-  await expect(page.getByRole('tab', { name: 'Play' })).toBeVisible();
+  await openTab(page, 'Group');
+  await page.getByRole('button', { name: 'Let the app run this campaign' }).click();
+  await expect(page.getByText('You are the host')).toBeVisible();
   await page.getByRole('link', { name: /Home/ }).click();
   await buildWren(page);
   await page.getByRole('link', { name: /All characters/ }).click();
   await page.getByRole('link', { name: /The Reeds/ }).click();
   await page.getByRole('button', { name: 'Bring Wren in' }).click();
-  await expect(page.getByTestId('summary-Wren')).toBeVisible();
-  await page.getByRole('tab', { name: 'Play' }).click();
+  await page.getByRole('button', { name: 'Begin the story' }).click();
+  await expect(page.getByText(/^Dusk at the gorge/)).toBeVisible();
   const aloud = page.getByRole('checkbox', { name: 'Read narration aloud' });
   if (await aloud.count()) await aloud.uncheck();
 

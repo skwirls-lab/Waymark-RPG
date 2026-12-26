@@ -58,7 +58,8 @@ export function AskRules() {
             </p>
           )}
           <p className="hint">
-            Written by AI from the rulebook. The rulebook and your Warden have the last word.
+            Put together by the app from the rulebook, and it can be wrong. The rulebook and your
+            Warden have the last word.
           </p>
         </div>
       )}

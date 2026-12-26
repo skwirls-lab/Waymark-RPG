@@ -1167,3 +1167,172 @@ fieldset.plain:disabled .tab {
   text-decoration: line-through;
   color: var(--muted);
 }
+
+/* ---- The campaign's screens ---- */
+.play-story .composer {
+  margin: 1rem 0;
+}
+.play.with-tools {
+  display: flex;
+  flex-direction: column;
+}
+/* On a phone the story and the box to add to it come before the Warden's tools. */
+.play.with-tools .play-story {
+  order: -1;
+}
+@media (min-width: 68rem) {
+  .play.with-tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 2.5rem;
+    align-items: start;
+  }
+  .play.with-tools .play-story {
+    order: 0;
+  }
+}
+.party-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+.party-strip li {
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+}
+.story-milestone {
+  border-width: 2px;
+  border-color: var(--forest);
+}
+.parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 1rem 0;
+}
+.part {
+  min-height: 40px;
+  padding: 0.4rem 0.9rem;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--ink);
+  font: 400 1rem var(--body);
+  cursor: pointer;
+}
+.part.current {
+  border-color: var(--forest);
+  background: var(--card);
+  font-weight: 700;
+}
+/* On a phone the four places are along the bottom, where a thumb is. */
+@media (max-width: 47.99rem) {
+  .campaign {
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+  }
+  .campaign .tabs {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 10;
+    margin: 0;
+    padding: 0.25rem 0.5rem env(safe-area-inset-bottom);
+    justify-content: space-around;
+    border-top: 1px solid var(--line);
+    border-bottom: 0;
+    background: var(--paper);
+  }
+  .campaign .tab {
+    flex: 1;
+    margin: 0;
+    border-top: 3px solid transparent;
+    border-bottom: 0;
+  }
+  .campaign .tab.current {
+    border-top-color: var(--forest);
+  }
+}
+
+/* The home screen's four doors. */
+.doors {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  margin: 1rem 0;
+}
+.door {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-height: 5.5rem;
+  padding: 0.9rem;
+  border: 2px solid var(--forest);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  font: 400 1rem var(--body);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.door strong {
+  font-size: 1.1rem;
+}
+.door span {
+  color: var(--muted);
+}
+.door[aria-expanded='true'] {
+  background: var(--paper);
+}
+.play-story > .panel,
+.my-character,
+.fight-strip {
+  border-top-width: 1px;
+}
+.panel > h2 {
+  margin-top: 0.75rem;
+  padding-top: 0;
+  border-top: 0;
+}
+.form .choices {
+  display: grid;
+  gap: 0.4rem;
+}
+/* Inside a form, a choice keeps its button beside its words. */
+.form .choice {
+  display: flex;
+  margin-top: 0;
+  font-weight: 400;
+}
+.whose-turn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.75rem;
+  align-items: baseline;
+  margin: 0 0 0.35rem;
+}
+.whose-turn .eyebrow {
+  margin: 0;
+}
+.fight-strip .chip {
+  display: inline-block;
+  height: auto;
+  margin: 0;
+  line-height: 1.5;
+}
+.spare-dice {
+  margin-top: 1.5rem;
+}
+.spare-dice summary {
+  min-height: 2.75rem;
+  padding-top: 0.6rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.session-bar p {
+  flex: 1 1 10rem;
+}

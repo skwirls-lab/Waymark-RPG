@@ -345,9 +345,16 @@ The memory between build sessions. Read `docs/instructions.md` first.
 114. **2026-12-26. The AI Warden plays by the rest of the rules:** Abilities with their Fatigue, Willpower save and misfires; the opening Dexterity saves, turn order, choice of attack, Blast, impaired and enhanced; rest, tending, deprivation, corruption and Tiers. The engine keeps the order of the round and moves it on when a side has acted. Rubric widened from 20 scenes to 27: 27 of 27. `npm run eval:fight` plays a whole fight to be read by a person.
 115. **2026-12-26. One telling a turn.** When the rules answer, the model tells the moment again with the results in it, and only that telling is shown.
 116. **2026-12-26. A player's character, their Abilities and the fight are beside the story.** The fight shows distance and whose turn it is, never an enemy's numbers. Having the app roll sends the roll.
+117. **2026-12-26. Every campaign has Play, Prepare, Look back and Group** (`docs/ux-review.md`, all four steps). One Play screen serves a person or the in-app Warden. On a phone the four are along the bottom. A host sees no Prepare unless they ask to look behind the screen.
+118. **2026-12-26. A story with the in-app Warden takes three steps:** one of ten written beginnings or one's own idea, a character, and "Begin the story", which starts the session and opens the scene. The scene is opened once a session.
+119. **2026-12-26. The timeline is loaded one session at a time.** The Play screen reads the session being played; Look back reads a session when it is opened. The `turns` collection is still written but no longer read, and can go in a later release. Lines from before sessions were kept are no longer shown.
+120. **2026-12-26. Players write into the story** as `said` lines under their own name, in games run by a person. The fight is kept twice: `private/fight` whole for the Warden, `shared/fight` without the enemies' numbers for everyone.
+121. **2026-12-26. Where AI is named:** the About page (`/about/#ai`), the privacy policy, the terms, and one line under the in-app Warden's story. Elsewhere features go by their names. Requests to the model now ask for providers that do not store or train on what is sent, which the policy already claimed and the code had not done.
 
 ## Changed tests
 
+- **Browser tests across phases 3 to 8 (2026-12-26).** They walk the new screens: the Party, Story, Fight and Workshop tabs are gone. What each test proves is unchanged, except that a player's own character is now shown to them in full where a summary was shown before. Reason: decision 117.
+- **Wording (2026-12-26).** Messages and labels that said "AI" now name the feature. Reason: decision 121.
 - **AI Warden engine tests (2026-12-26).** A fight now begins with the players' Dexterity saves; two tellings are now one; eight tool requests a turn, not six. Reasons: decisions 114 and 115.
 - **AI-run campaign, end to end (2026-12-26).** "Send the roll" is now "Send my own roll". Reason: decision 116.
 - **Removing a player, end to end (2026-12-26).** Old: one press of "Remove Jo". New: then "Yes, remove Jo". Reason: decision 112.

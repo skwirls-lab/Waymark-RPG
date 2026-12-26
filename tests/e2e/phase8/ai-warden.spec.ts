@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   expectNoSeriousAccessibilityIssues,
   expectNoSidewaysScroll,
+  openTab,
   signInAsAccount,
   startCampaign,
   writeToEmulator,
@@ -21,19 +22,22 @@ test('phase 8: an AI-run campaign, from switching it on to a save and its outcom
   const uid = campaignUrl.match(/\/k\/(.+)_1/)![1]!;
 
   // Without the AI Warden plan it is refused, and says why.
-  await page.getByRole('button', { name: 'Let the AI run this campaign' }).click();
+  await openTab(page, 'Group');
+  await page.getByRole('button', { name: 'Let the app run this campaign' }).click();
   await expect(page.getByRole('alert')).toContainText(
-    'An AI-run campaign needs the AI Warden plan.',
+    'The in-app Warden needs the In-app Warden plan.',
   );
-  await expect(page.getByRole('tab', { name: 'Play' })).toHaveCount(0);
 
   // With the plan, the owner hands the campaign over.
   await writeToEmulator(request, `entitlements/${uid}`, { plan: 'ai-warden', status: 'active' });
-  await page.getByRole('button', { name: 'Let the AI run this campaign' }).click();
-  await expect(page.getByRole('tab', { name: 'Play' })).toBeVisible();
+  await page.getByRole('button', { name: 'Let the app run this campaign' }).click();
+  await expect(page.getByText('You are the host')).toBeVisible();
+  // A host came to play: the Warden's tools and secrets are not in the way.
+  await expect(page.getByRole('tab', { name: 'Prepare' })).toHaveCount(0);
+  await openTab(page, 'Play');
 
   // The owner makes a character to play in it.
-  await page.getByRole('link', { name: 'Make one' }).click();
+  await page.getByRole('link', { name: 'Make a character' }).click();
   const next = () => page.getByRole('button', { name: 'Next' }).click();
   await page.getByLabel('Strength').fill('9');
   await page.getByLabel('Dexterity').fill('13');
@@ -60,9 +64,7 @@ test('phase 8: an AI-run campaign, from switching it on to a save and its outcom
   await page.getByRole('link', { name: /All characters/ }).click();
   await page.getByRole('link', { name: /The Rope Bridge/ }).click();
   // Wren is in the campaign once the server has the new character.
-  await expect(page.getByTestId('summary-Wren')).toBeVisible();
-  await page.getByRole('tab', { name: 'Play' }).click();
-  await expect(page.getByText('The story has not begun.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Wren, your character' })).toBeVisible();
   await expectNoSeriousAccessibilityIssues(page);
   await expectNoSidewaysScroll(page);
 
@@ -116,7 +118,8 @@ test('phase 8: an AI-run campaign, from switching it on to a save and its outcom
   // The story is still there after a reload, and the owner can take the campaign back.
   await page.reload();
   await expect(story).toHaveCount(9);
-  await page.getByRole('tab', { name: 'Party' }).click();
+  await openTab(page, 'Group');
   await page.getByRole('button', { name: 'Run it myself again' }).click();
-  await expect(page.getByRole('tab', { name: 'Play' })).toHaveCount(0);
+  await expect(page.getByText('You are the Warden').first()).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Prepare' })).toBeVisible();
 });

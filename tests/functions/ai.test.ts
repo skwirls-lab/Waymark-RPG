@@ -190,7 +190,7 @@ describe('AI help: replies that cannot be used', () => {
 
   it('after two bad replies it fails, saves nothing, and gives the request back', async () => {
     const model = scripted('I cannot help with that.', { ...creature, armor: 9 });
-    await expect(ask(model.call)).rejects.toThrow('did not return something usable');
+    await expect(ask(model.call)).rejects.toThrow('Nothing usable came back');
     expect(model.seen).toHaveLength(2);
     expect(await used()).toBe(0);
   });
@@ -207,17 +207,13 @@ describe('AI help: replies that cannot be used', () => {
 describe('AI help: hostile replies and hostile input', () => {
   it('refuses a reply that tries to carry extra instructions or fields', async () => {
     const hostile = { ...creature, plan: 'paid', writeTo: 'entitlements/dana' };
-    await expect(ask(scripted(hostile, hostile).call)).rejects.toThrow(
-      'did not return something usable',
-    );
+    await expect(ask(scripted(hostile, hostile).call)).rejects.toThrow('Nothing usable came back');
     expect((await db.doc('entitlements/dana').get()).exists).toBe(false);
   });
 
   it('refuses markup in a reply', async () => {
     const hostile = { ...creature, name: '<img src=x onerror=alert(1)>' };
-    await expect(ask(scripted(hostile, hostile).call)).rejects.toThrow(
-      'did not return something usable',
-    );
+    await expect(ask(scripted(hostile, hostile).call)).rejects.toThrow('Nothing usable came back');
   });
 
   it('a filing reply cannot touch a card that does not exist', async () => {
@@ -226,7 +222,7 @@ describe('AI help: hostile replies and hostile input', () => {
       changedCards: [{ id: '../../entitlements/dana', status: 'gone', why: 'x' }],
     };
     await expect(ask(scripted(hostile, hostile).call, { action: 'filing' })).rejects.toThrow(
-      'did not return something usable',
+      'Nothing usable came back',
     );
   });
 
@@ -240,7 +236,7 @@ describe('AI help: hostile replies and hostile input', () => {
         scripted(hostile, hostile).call,
         NOW,
       ),
-    ).rejects.toThrow('did not return something usable');
+    ).rejects.toThrow('Nothing usable came back');
   });
 
   it('what a user types reaches the model only as data, never as instructions', async () => {
@@ -290,7 +286,7 @@ describe('AI help: who may ask', () => {
 
   it('refuses an action it does not know, a missing question, and an empty timeline', async () => {
     await expect(ask(scripted(creature).call, { action: 'delete-everything' })).rejects.toThrow(
-      'not something the AI can help with',
+      'not something the app can suggest',
     );
     await expect(
       aiHelp(db, 'sam', { action: 'rules', question: ' ' }, scripted({}).call, NOW),
@@ -302,7 +298,7 @@ describe('AI help: who may ask', () => {
   });
 
   it('says so plainly when AI help is not connected', async () => {
-    await expect(ask(null)).rejects.toThrow('AI help is not switched on yet.');
+    await expect(ask(null)).rejects.toThrow('Suggestions are not switched on yet.');
   });
 });
 
@@ -312,7 +308,7 @@ describe('AI help: the monthly allowance', () => {
     expect((await ask(scripted(creature).call)).used).toBe(30);
     const model = scripted(creature);
     await expect(ask(model.call)).rejects.toThrow(
-      'You have used all 30 AI requests for this month. They renew on the 1st.',
+      'You have used all 30 suggestions for this month. They renew on the 1st.',
     );
     expect(model.seen).toHaveLength(0);
     expect(await used()).toBe(30);
@@ -351,7 +347,7 @@ describe('AI help: the monthly allowance', () => {
     await db.doc('usage/guest1').set({ month: '2026-11', ai: 4 });
     expect(await rules(scripted(reply).call)).toMatchObject({ used: 5, allowance: 5 });
     await expect(rules(scripted(reply).call)).rejects.toThrow(
-      'A guest has 5 AI requests a month, and you have used them. Create an account for more.',
+      'A guest has 5 suggestions a month, and you have used them. Create an account for more.',
     );
   });
 
@@ -377,7 +373,7 @@ describe('AI help: the monthly allowance', () => {
         NOW,
         limits,
       ),
-    ).rejects.toThrow('AI help has been very busy today and is resting. Try again tomorrow.');
+    ).rejects.toThrow('Suggestions have been very busy today and are resting. Try again tomorrow.');
     expect(model.seen).toHaveLength(0);
     expect(await used('sam')).toBe(0);
     const tomorrow = new Date('2026-11-26T00:00:01Z');
@@ -393,7 +389,7 @@ describe('AI help: the monthly allowance', () => {
   });
 
   it('a reply that cannot be used is given back to the daily count as well', async () => {
-    await expect(ask(scripted('nonsense').call)).rejects.toThrow('did not return something usable');
+    await expect(ask(scripted('nonsense').call)).rejects.toThrow('Nothing usable came back');
     expect((await db.doc('usage/_everyone').get()).get('ai')).toBe(0);
   });
 

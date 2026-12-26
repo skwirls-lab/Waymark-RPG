@@ -142,7 +142,7 @@ ${sidebar}
 <main id="main">${body}</main>
 </div>
 <footer class="site-footer">
-  <p>Waymark${version ? ' draft ' + version : ''}. Based on <a href="https://cairnrpg.com">Cairn</a> by Yochai Gal. Text licensed <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. <a href="/about/">Credits</a> · <a href="/guide/">App guide</a> · <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a></p>
+  <p>Waymark${version ? ' draft ' + version : ''}. Based on <a href="https://cairnrpg.com">Cairn</a> by Yochai Gal. Text licensed <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. <a href="/about/">About and credits</a> · <a href="/guide/">App guide</a> · <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a></p>
 </footer>
 ${
   search
