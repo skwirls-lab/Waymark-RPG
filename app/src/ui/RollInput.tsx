@@ -18,13 +18,15 @@ interface Props {
   value: number | undefined;
   onChange: (value: number | undefined) => void;
   hint?: string;
+  /** If given, having the app roll sends the roll at once: one tap, not two. */
+  onRolled?: (value: number) => void;
 }
 
 /**
  * One roll, two ways: tap to have the app roll, or type in what your own
  * dice showed. Every roll in the app goes through this.
  */
-export function RollInput({ label, spec, value, onChange, hint }: Props) {
+export function RollInput({ label, spec, value, onChange, hint, onRolled }: Props) {
   const id = useId();
   const min = minOf(spec);
   const max = maxOf(spec);
@@ -49,10 +51,12 @@ export function RollInput({ label, spec, value, onChange, hint }: Props) {
       <div className="roll-row">
         <button
           type="button"
-          className="button small"
+          className={onRolled ? 'button primary' : 'button small'}
           onClick={() => {
             setTyped(undefined);
-            onChange(rollSum(spec.count, spec.sides, randomRng).total + (spec.plus ?? 0));
+            const rolled = rollSum(spec.count, spec.sides, randomRng).total + (spec.plus ?? 0);
+            if (onRolled) onRolled(rolled);
+            else onChange(rolled);
           }}
         >
           Roll for me

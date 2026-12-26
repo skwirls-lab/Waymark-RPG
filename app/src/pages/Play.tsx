@@ -7,7 +7,9 @@ import {
   useTurns,
   type PendingRoll,
 } from '../data/play';
+import { useCharacterStore } from '../data/useCharacters';
 import { RollInput } from '../ui/RollInput';
+import { FightStrip, MyCharacter } from './PlayParts';
 import { Narrator, deviceVoice, loadSpeech, saveSpeech, type SpeechSettings } from '../ui/speech';
 
 interface Props {
@@ -23,7 +25,9 @@ interface Props {
 /** An AI-run campaign: the story so far, what you do next, and the Warden's voice. */
 export function Play({ campaignId, uid, isOwner, running, party }: Props) {
   const turns = useTurns(campaignId);
-  const { pending: asked, suggestions } = usePlayState(campaignId);
+  const { pending: asked, suggestions, fight } = usePlayState(campaignId);
+  const hero = useCharacterStore().characters?.find((c) => c.campaignId === campaignId);
+  const input = useRef<HTMLInputElement>(null);
   // A roll owed by a character who has left the campaign no longer holds the story up.
   const pending = asked && party.includes(asked.characterId) ? asked : null;
   const [text, setText] = useState('');
@@ -180,6 +184,22 @@ export function Play({ campaignId, uid, isOwner, running, party }: Props) {
         </p>
       )}
 
+      {fight && <FightStrip fight={fight} mine={hero?.id} />}
+      {hero && (
+        <MyCharacter
+          id={hero.id}
+          sheet={hero.sheet}
+          onUse={
+            running && !pending
+              ? (words) => {
+                  setText(words);
+                  input.current?.focus();
+                }
+              : undefined
+          }
+        />
+      )}
+
       {!running ? (
         <p className="note">
           No session is being played.{' '}
@@ -199,10 +219,15 @@ export function Play({ campaignId, uid, isOwner, running, party }: Props) {
                 spec={{ count: 1, sides: pending.sides }}
                 value={roll}
                 onChange={setRoll}
+                onRolled={(value) => {
+                  if (busy) return;
+                  setRoll(undefined);
+                  void send(() => rollForWarden(campaignId, value));
+                }}
               />
               <button
                 type="button"
-                className="button primary"
+                className="button"
                 disabled={busy || roll === undefined || roll < 1 || roll > pending.sides}
                 onClick={() => {
                   const value = roll!;
@@ -210,7 +235,7 @@ export function Play({ campaignId, uid, isOwner, running, party }: Props) {
                   void send(() => rollForWarden(campaignId, value));
                 }}
               >
-                {busy ? 'The Warden is thinking…' : 'Send the roll'}
+                {busy ? 'The Warden is thinking…' : 'Send my own roll'}
               </button>
             </>
           ) : (
@@ -245,6 +270,7 @@ export function Play({ campaignId, uid, isOwner, running, party }: Props) {
             <label>
               What do you do?
               <input
+                ref={input}
                 value={text}
                 maxLength={500}
                 placeholder="Say it in your own words"

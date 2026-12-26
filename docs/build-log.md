@@ -341,9 +341,15 @@ The memory between build sessions. Read `docs/instructions.md` first.
 110. **2026-12-26. The Warden may mark, hide or link any line on the timeline,** and may correct the words of their own and the AI Warden's lines, never a player's.
 111. **2026-12-26. A new version of the app is offered, not forced.**
 112. **2026-12-26. What cannot be undone asks twice,** on the same button. This includes a guest signing out.
+113. **2026-12-26. John's answers to the review.** The campaign screens become Prepare, Play, Look back and Group. The owner of a campaign the in-app Warden runs is its **Host**. Players may type onto the timeline in games run by a person. The site names the app and its features and does not lead with "AI"; one page says plainly where AI is used and that people stay in charge. All of the review's proposals are to be built, in its order.
+114. **2026-12-26. The AI Warden plays by the rest of the rules:** Abilities with their Fatigue, Willpower save and misfires; the opening Dexterity saves, turn order, choice of attack, Blast, impaired and enhanced; rest, tending, deprivation, corruption and Tiers. The engine keeps the order of the round and moves it on when a side has acted. Rubric widened from 20 scenes to 27: 27 of 27. `npm run eval:fight` plays a whole fight to be read by a person.
+115. **2026-12-26. One telling a turn.** When the rules answer, the model tells the moment again with the results in it, and only that telling is shown.
+116. **2026-12-26. A player's character, their Abilities and the fight are beside the story.** The fight shows distance and whose turn it is, never an enemy's numbers. Having the app roll sends the roll.
 
 ## Changed tests
 
+- **AI Warden engine tests (2026-12-26).** A fight now begins with the players' Dexterity saves; two tellings are now one; eight tool requests a turn, not six. Reasons: decisions 114 and 115.
+- **AI-run campaign, end to end (2026-12-26).** "Send the roll" is now "Send my own roll". Reason: decision 116.
 - **Removing a player, end to end (2026-12-26).** Old: one press of "Remove Jo". New: then "Yes, remove Jo". Reason: decision 112.
 - **A guest signs out, end to end (2026-12-26).** Old: one press. New: then "Lose everything and sign out". Reason: decision 112.
 - **Sheet component tests (2026-12-26).** Old: the harness took whole changed characters. New: it takes the notes alone. Reason: saving a whole character for a note wiped out the Warden's changes.

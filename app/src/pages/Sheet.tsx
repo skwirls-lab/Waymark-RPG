@@ -223,6 +223,23 @@ export function SheetView({
           )}
         </p>
       )}
+      {state === 'ok' && sheet.conditions.includes('unconscious') && (
+        <p className="banner" role="alert">
+          Passed out. They wake in a few minutes, or when someone rouses them.
+          <button
+            type="button"
+            className="button small"
+            onClick={() =>
+              change(
+                (s) => ({ ...s, conditions: s.conditions.filter((x) => x !== 'unconscious') }),
+                'Awake again.',
+              )
+            }
+          >
+            They wake
+          </button>
+        </p>
+      )}
       {full && state === 'ok' && (
         <p className="banner" role="alert">
           Every slot is full, so HP is 0. Put something down.

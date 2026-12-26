@@ -1,3 +1,4 @@
+import type { Combatant, Fight } from '@waymark/rules';
 import { useEffect, useState } from 'react';
 import { call, watchCollection, watchDoc } from './campaigns';
 
@@ -14,17 +15,26 @@ export interface Turn {
 
 /** A roll the game is waiting on a player for. */
 export interface PendingRoll {
-  kind: 'save' | 'strength-save' | 'damage';
+  kind: 'save' | 'strength-save' | 'damage' | 'initiative' | 'ability' | 'corruption';
   characterId: string;
   sides: 4 | 6 | 8 | 10 | 12 | 20;
   label: string;
 }
 
+/** Who is where in a fight, and whose turn it is. Enemies' numbers are the Warden's. */
+export interface PublicFight {
+  round: number;
+  turn: Fight['turn'];
+  combatants: Pick<Combatant, 'id' | 'name' | 'side' | 'band' | 'down'>[];
+}
+
 export interface PlayState {
   pending: PendingRoll | null;
   suggestions: string[];
+  /** The fight under way, as the players may see it. */
+  fight?: PublicFight | null;
 }
-const IDLE: PlayState = { pending: null, suggestions: [] };
+const IDLE: PlayState = { pending: null, suggestions: [], fight: null };
 
 /** The story so far, oldest first. */
 export function useTurns(campaignId: string): Turn[] {

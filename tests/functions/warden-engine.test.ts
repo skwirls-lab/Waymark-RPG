@@ -219,9 +219,7 @@ describe('AI Warden: the rules decide every number', () => {
     expect(turn.session.party.wren!.hp.current).toBe(1);
     expect(results(turn.events)[0]).toBe('The fall: Wren took 3 damage. HP 1.');
     expect(seen[1]!.at(-1)!.content).toContain('RESULTS:\nThe fall: Wren took 3 damage. HP 1.');
-    expect(narration(turn.events)).toBe(
-      'The plank snaps.\n\nYou hit the ledge hard, with 1 HP left.',
-    );
+    expect(narration(turn.events)).toBe('You hit the ledge hard, with 1 HP left.');
   });
 
   it('the model cannot name the amount: the die is rolled here', async () => {
@@ -399,7 +397,17 @@ describe('AI Warden: no harm without a warning', () => {
 });
 
 describe('AI Warden: fights', () => {
-  const begin = async () =>
+  /** Two bandits, and Wren has made the opening Dexterity save: it is Wren's turn. */
+  const begin = async () => {
+    const asked = await open();
+    return runTurn(
+      asked.session,
+      { type: 'roll', value: 5 },
+      scripted(reply('You are faster.')).model,
+      sequenceRng([]),
+    );
+  };
+  const open = async () =>
     runTurn(
       session(),
       say('I draw my sword.'),
@@ -413,7 +421,7 @@ describe('AI Warden: fights', () => {
     );
 
   it('starts with creatures from the rulebook, by name', async () => {
-    const turn = await begin();
+    const turn = await open();
     expect(
       turn.session.fight!.combatants.filter((c) => c.side === 'enemy').map((c) => c.name),
     ).toEqual(['Bandit 1', 'Bandit 2']);
@@ -467,6 +475,7 @@ describe('AI Warden: fights', () => {
       say('I hold my ground.'),
       scripted(
         reply('He lunges.', [
+          { name: 'next_turn', args: {} },
           { name: 'enemy_attack', args: { enemy: 'Bandit 1', character: 'wren' } },
         ]),
         reply('The blade catches you.'),
@@ -474,7 +483,8 @@ describe('AI Warden: fights', () => {
       sequenceRng([3]),
     );
     expect(turn.session.party.wren!.hp.current).toBe(1);
-    expect(results(turn.events)[0]).toMatch(/^Bandit 1 attacks Wren: Wren took 3 damage/);
+    expect(results(turn.events)[0]).toBe('Round 1. The enemies act.');
+    expect(results(turn.events)[1]).toMatch(/^Bandit 1 attacks Wren: Wren took 3 damage/);
   });
 
   it('killing the first enemy makes morale due, and the app rolls it', async () => {
@@ -602,7 +612,7 @@ describe('AI Warden: when the model misbehaves', () => {
 
   it('an unknown tool, an unknown character, and too many tools are all harmless', async () => {
     const many = Array.from({ length: 12 }, () => ({ name: 'add_beat', args: { text: 'x' } }));
-    expect(parseReply(reply('x', many))!.tools).toHaveLength(6);
+    expect(parseReply(reply('x', many))!.tools).toHaveLength(8);
     const start = session({ scene: { summary: 's', dangers: ['x'] } });
     const turn = await runTurn(
       start,

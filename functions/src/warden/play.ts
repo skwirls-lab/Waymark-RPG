@@ -123,8 +123,26 @@ async function load(db: Firestore, campaignId: string): Promise<Loaded> {
       // A roll owed by a character who has since left would block the story for good.
       pending: pending && party[pending.characterId] ? pending : null,
       queued: Array.isArray(scene.get('queued')) ? scene.get('queued') : [],
+      acted: Array.isArray(scene.get('acted')) ? scene.get('acted') : [],
     },
   };
+}
+
+/** The fight as the players see it: who is where and whose turn it is, never the enemies' numbers. */
+export function publicFight(fight: Fight | null) {
+  return fight
+    ? {
+        round: fight.round,
+        turn: fight.turn,
+        combatants: fight.combatants.map(({ id, name, side, band, down }) => ({
+          id,
+          name,
+          side,
+          band,
+          down,
+        })),
+      }
+    : null;
 }
 
 /** Stores a finished turn: the changed sheets, the fight, the scene, and each event. */
@@ -199,6 +217,7 @@ async function store(
       exchanges: after.exchanges,
       pending: after.pending,
       queued: after.queued ?? [],
+      acted: after.acted ?? [],
       busyUntil: 0,
     });
     if (said) turn({ kind: 'player', who: said.who, uid: said.uid, text: said.text });
@@ -251,6 +270,7 @@ async function store(
     batch.set(campaign.collection('shared').doc('play'), {
       pending: after.pending,
       suggestions,
+      fight: publicFight(after.fight),
       updatedAt: now,
     });
   });
@@ -472,6 +492,25 @@ export const fixtureWarden: WardenModel = async (messages) => {
           why: 'To clear the gap. Fail, and you fall short.',
         },
       },
+    ]);
+  }
+  if (/wolf/i.test(said)) {
+    return reply('A wolf steps out of the reeds, and you have seen it first.', [
+      {
+        name: 'start_fight',
+        args: { enemies: [{ creature: 'Wolf', count: 1 }], surprise: 'party' },
+      },
+    ]);
+  }
+  if (/swing|attack/i.test(said) && hero) {
+    return reply('You swing.', [
+      { name: 'player_attack', args: { character: hero.id, enemy: 'Wolf' } },
+    ]);
+  }
+  const ability = /I use (\w+)/.exec(said)?.[1];
+  if (ability && hero) {
+    return reply('You reach for the gift.', [
+      { name: 'use_ability', args: { character: hero.id, ability } },
     ]);
   }
   return reply(`The ferryman looks up. "${said.slice(0, 60)}?" he repeats, and shrugs.`);

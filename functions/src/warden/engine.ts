@@ -1,26 +1,45 @@
 import {
+  BANDS,
+  TURN_LABEL,
+  abilityLimit,
   abilityOf,
   addEnemies,
   applyDoomedReward,
   applyScar,
   applyWardenAction,
   armorValue,
+  attackDie,
+  awardTier,
+  catchCorruption,
   checkSave,
+  corruptionDailySave,
   damageEnemy,
   data,
   enemyStrengthSave,
+  freeSlots,
   moraleWillpower,
+  nextTurn,
+  nightRest,
   reactionFor,
   resolveMorale,
   resolveStrengthSave,
+  restAtHaven,
+  restoreAttribute,
   scarNeeds,
+  setBand,
+  setEarly,
+  shortRest,
+  stabilize,
   startFight,
   status,
   syncParty,
+  useAbility,
+  weekRest,
   RulesError,
   type AttributeKey,
   type Character,
   type CreatureStats,
+  type Die,
   type Fight,
   type Rng,
   type WardenAction,
@@ -54,13 +73,21 @@ export interface CardInfo {
 
 /** A roll the game is waiting on a player for. */
 export interface Pending {
-  kind: 'save' | 'strength-save' | 'damage';
+  kind: 'save' | 'strength-save' | 'damage' | 'initiative' | 'ability' | 'corruption';
   characterId: string;
   sides: 20 | 4 | 6 | 8 | 10 | 12;
   /** Shown to the player before they roll: what it is for, and what is at stake. */
   label: string;
   attribute?: AttributeKey;
   enemyId?: string;
+  /** What the damage comes from, if not a weapon: an Ability that has already worked. */
+  source?: string;
+  abilityId?: string;
+  /** In a corrupted place two rolls are made and the worse counts. This is the first of them. */
+  corrupted?: boolean;
+  firstRoll?: number;
+  /** What to put down if the Fatigue has nowhere to go. */
+  dropItemIds?: string[];
 }
 
 export interface Exchange {
@@ -77,12 +104,14 @@ export interface Session {
   scene: { summary: string; dangers: string[] };
   fight: Fight | null;
   /** Creatures the Warden may put in a fight, beyond the rulebook's own. */
-  creatures: (CreatureStats & { damage: number[] })[];
+  creatures: (CreatureStats & { damage: number[]; dex?: number })[];
   /** The last few things said, oldest first. */
   exchanges: Exchange[];
   pending: Pending | null;
   /** Rolls that must follow the pending one, such as a second character's Strength save. */
   queued?: Pending[];
+  /** Who has already acted in this part of the round, by combatant id. */
+  acted?: string[];
 }
 
 /** One change the rules made to a sheet, kept so it can be made again on a newer copy. */
@@ -125,7 +154,7 @@ interface Reply {
 }
 
 const MAX_STEPS = 3;
-const MAX_TOOLS = 6;
+const MAX_TOOLS = 8;
 const KEEP_EXCHANGES = 8;
 const DICE = [4, 6, 8, 10, 12];
 const ATTRIBUTES: Record<string, AttributeKey> = {
@@ -140,6 +169,53 @@ const NAMES: Record<AttributeKey, string> = { str: 'Strength', dex: 'Dexterity',
 
 const clip = (value: unknown, max: number): string =>
   typeof value === 'string' ? value.replace(/[<>]/g, '').trim().slice(0, max) : '';
+
+/** The dice in an attack's description, for each way of making it: "sword (d8) or bow (d6)" is two ways. */
+export function attackOptions(attack: string): { text: string; dice: Die[]; blast: boolean }[] {
+  return attack.split(/\s+or\s+/i).map((text) => {
+    const dice = [...text.matchAll(/d(\d+)/g)]
+      .map((m) => Number(m[1]))
+      .filter((d): d is Die => DICE.includes(d));
+    return { text, dice: dice.length ? dice : [6], blast: /blast/i.test(text) };
+  });
+}
+
+/** Whether a character can do anything at all just now. */
+const canAct = (c: Character): boolean =>
+  status(c) === 'ok' && !c.conditions.includes('unconscious');
+/** What stops a character from acting, in a word. */
+const conditionOf = (c: Character): string =>
+  status(c) !== 'ok'
+    ? status(c)
+    : c.conditions.includes('unconscious')
+      ? 'unconscious'
+      : c.deprived
+        ? 'deprived'
+        : 'fine';
+
+/** Whose turn it is in a fight, and who has not acted yet. */
+function waitingToAct(session: Session): { side: 'party' | 'enemy'; ids: string[] } {
+  const fight = session.fight!;
+  const acted = new Set(session.acted ?? []);
+  if (fight.turn === 'enemies') {
+    return {
+      side: 'enemy',
+      ids: fight.combatants
+        .filter((c) => c.side === 'enemy' && !c.down && !acted.has(c.id))
+        .map((c) => c.id),
+    };
+  }
+  return {
+    side: 'party',
+    ids: fight.combatants
+      .filter((c) => {
+        const sheet = session.party[c.id];
+        if (c.side !== 'party' || !sheet || !canAct(sheet) || acted.has(c.id)) return false;
+        return fight.turn === 'players' || (fight.turn === 'early') === c.early;
+      })
+      .map((c) => c.id),
+  };
+}
 
 /** Reads the model's reply. Anything that is not the agreed shape is refused. */
 export function parseReply(text: string): Reply | null {
@@ -186,11 +262,15 @@ export function describeSession(session: Session): Record<string, unknown> {
       id,
       name: c.name,
       hp: `${c.hp.current} of ${c.hp.full}`,
-      strength: c.attributes.str.current,
-      dexterity: c.attributes.dex.current,
-      willpower: c.attributes.wil.current,
+      strength: `${c.attributes.str.current} of ${c.attributes.str.full}`,
+      dexterity: `${c.attributes.dex.current} of ${c.attributes.dex.full}`,
+      willpower: `${c.attributes.wil.current} of ${c.attributes.wil.full}`,
       armor: armorValue(c),
-      condition: status(c) === 'ok' ? (c.deprived ? 'deprived' : 'fine') : status(c),
+      condition: conditionOf(c),
+      tier: c.tier,
+      fatigue: c.fatigue + c.taintedFatigue,
+      freeSlots: Math.max(0, freeSlots(c)),
+      ...(c.corruption.afflicted ? { corruption: 'afflicted' } : {}),
       abilities: c.abilities.map((ability) => {
         const known = abilityOf(c, ability);
         return known ? `${known.name}: ${known.text}` : ability;
@@ -201,6 +281,13 @@ export function describeSession(session: Session): Record<string, unknown> {
     fight: session.fight
       ? {
           round: session.fight.round,
+          turn: TURN_LABEL[session.fight.turn],
+          stillToAct: waitingToAct(session).ids.map(
+            (id) => session.fight!.combatants.find((c) => c.id === id)!.name,
+          ),
+          distances: Object.fromEntries(
+            session.fight.combatants.filter((c) => !c.down).map((c) => [c.name, c.band]),
+          ),
           enemies: session.fight.combatants
             .filter((c) => c.side === 'enemy')
             .map((e) => ({
@@ -251,6 +338,8 @@ class Table {
   /** Characters who failed a save at the start of this turn: they were warned, and it went badly. */
   private warned = new Set<string>();
   private harmed = new Set<string>();
+  /** Characters whose Ability has just worked, so its effect may now be applied. */
+  private power = new Set<string>();
   private dangersAtStart: number;
 
   constructor(
@@ -320,6 +409,128 @@ class Table {
     if (['dead', 'lost'].includes(status(c))) throw new Refused(`${c.name} is dead or lost.`);
   }
 
+  /** Adds dice up here: nobody's word is taken for a total. */
+  private sum(count: number, sides: number): number {
+    return Array.from({ length: count }, () => this.rng(sides)).reduce((a, b) => a + b, 0);
+  }
+
+  /** The die the model named, if the game has it. */
+  private die(value: unknown): Die {
+    const die = Number(value);
+    if (!DICE.includes(die))
+      throw new Refused('"die" must be 4, 6, 8, 10 or 12. The app rolls it.');
+    return die as Die;
+  }
+
+  private rolled(dice: Die[], modifier: unknown): number {
+    const changed = modifier === 'impaired' || modifier === 'enhanced';
+    const used = changed ? [attackDie(dice[0]!, modifier)] : dice;
+    return Math.max(...used.map((d) => this.rng(d)));
+  }
+
+  /** Every enemy still standing that the model named: one, several, or "all". */
+  private enemies(ref: unknown) {
+    if (ref === 'all')
+      return (this.session.fight?.combatants ?? []).filter((c) => c.side === 'enemy' && !c.down);
+    const found = (Array.isArray(ref) ? ref.slice(0, 12) : [ref]).map((one) => this.enemy(one));
+    const standing = found.filter((e) => !e.down);
+    if (standing.length === 0) throw new Refused(`${found[0]?.name ?? 'That enemy'} is down.`);
+    return standing;
+  }
+
+  /** The characters the model named, or the whole party. The dead are left out. */
+  private characters(ref: unknown): string[] {
+    const ids =
+      ref === undefined || ref === 'all'
+        ? Object.keys(this.session.party)
+        : (Array.isArray(ref) ? ref : [ref]).map((one) => this.character(one)[0]);
+    return [...new Set(ids)].filter(
+      (id) => !['dead', 'lost'].includes(status(this.session.party[id]!)),
+    );
+  }
+
+  /** Damage to an enemy, its Strength save, and a word if morale is due. */
+  private strike(enemyId: string, amount: number, lead: string) {
+    const hit = damageEnemy(this.session.fight!, enemyId, amount);
+    this.session.fight = hit.fight;
+    this.say(`${lead}${hit.text}`);
+    if (hit.fight.combatants.find((e) => e.id === enemyId)!.saveDue) {
+      // Enemies' dice are the Warden's, so the app rolls them.
+      const save = enemyStrengthSave(hit.fight, enemyId, this.rng(20));
+      this.session.fight = save.fight;
+      this.say(save.text);
+    }
+    if (this.session.fight!.combatants.every((c) => c.side !== 'enemy' || c.down)) {
+      this.endFight('Every enemy is down. The fight is over.');
+      return;
+    }
+    if (this.session.fight?.morale)
+      this.results.push(`Morale is due: ${this.session.fight.morale} Use check_morale.`);
+  }
+
+  private endFight(text: string) {
+    const s = this.session;
+    s.fight = null;
+    s.acted = [];
+    s.queued = (s.queued ?? []).filter((p) => p.kind !== 'initiative');
+    if (s.pending?.kind === 'initiative') s.pending = null;
+    this.say(text);
+  }
+
+  // ---- Whose turn it is ----
+
+  /** Moves the round on, past anybody who has nobody to act. */
+  private advance() {
+    const s = this.session;
+    for (let i = 0; i < 4; i++) {
+      s.fight = nextTurn(s.fight!);
+      s.acted = [];
+      if (waitingToAct(s).ids.length > 0) break;
+    }
+    this.sayTurn();
+  }
+
+  private sayTurn() {
+    const fight = this.session.fight!;
+    this.say(
+      fight.turn === 'enemies'
+        ? `Round ${fight.round}. The enemies act.`
+        : `Round ${fight.round}. ${waitingToAct(this.session)
+            .ids.map((id) => this.session.party[id]!.name)
+            .join(' and ')} can act.`,
+    );
+  }
+
+  /** Notes that someone has acted, and moves on once their whole side has. */
+  private hasActed(ids: string[]) {
+    const s = this.session;
+    if (!s.fight) return;
+    s.acted = [...new Set([...(s.acted ?? []), ...ids])];
+    const everyEnemyDown = s.fight.combatants.every((c) => c.side !== 'enemy' || c.down);
+    if (!everyEnemyDown && !s.pending && waitingToAct(s).ids.length === 0) this.advance();
+  }
+
+  /** Refuses an action out of turn, so that nobody acts twice while others wait. */
+  private mustHaveTurn(id: string, name: string) {
+    const s = this.session;
+    if (!s.fight) return;
+    const waiting = waitingToAct(s);
+    if (waiting.ids.includes(id)) return;
+    const names = waiting.ids.map((w) => s.fight!.combatants.find((c) => c.id === w)!.name);
+    throw new Refused(
+      `It is not ${name}'s turn. ${TURN_LABEL[s.fight.turn]} act now; still to act: ${names.join(', ') || 'nobody'}. When they are done or do nothing, call next_turn.`,
+    );
+  }
+
+  /** After the opening saves: those who passed go first, then the enemies. */
+  private openRound() {
+    const s = this.session;
+    if (!s.fight || s.fight.round !== 1 || s.fight.turn !== 'early') return;
+    this.results.push('Nobody has struck a blow yet, whatever they said they would do.');
+    if (waitingToAct(s).ids.length === 0) this.advance();
+    else this.sayTurn();
+  }
+
   /** Damage to a character, and whatever follows from it. */
   hurt(id: string, amount: number, why: string) {
     const r = this.act(id, { type: 'damage', amount });
@@ -340,11 +551,9 @@ class Table {
   private scar(id: string) {
     const roll = this.rng(12);
     const needs = scarNeeds(roll);
-    const sum = (count: number, sides: number) =>
-      Array.from({ length: count }, () => this.rng(sides)).reduce((a, b) => a + b, 0);
     const rolls = {
       ...(needs.d6 ? { d6: this.rng(6) } : {}),
-      ...(needs.total ? { total: sum(needs.total.count, needs.total.sides) } : {}),
+      ...(needs.total ? { total: this.sum(needs.total.count, needs.total.sides) } : {}),
       ...(needs.d20 ? { d20: this.rng(20) } : {}),
     };
     this.change(id, (sheet) => applyScar(sheet, roll, rolls));
@@ -379,9 +588,7 @@ class Table {
       }
       case 'deal_damage': {
         const [id, c] = this.character(a.character);
-        const die = Number(a.die);
-        if (!DICE.includes(die))
-          throw new Refused('"die" must be 4, 6, 8, 10 or 12. The app rolls it.');
+        const die = this.die(a.die);
         if (this.harmed.has(id)) throw new Refused(`${c.name} has already been harmed this turn.`);
         this.mustBeAlive(c);
         // A save decides whether harm comes at all, so harm cannot arrive before the roll.
@@ -399,47 +606,278 @@ class Table {
         return;
       }
       case 'enemy_attack': {
-        const enemy = this.enemy(a.enemy);
-        const [id, c] = this.character(a.character);
-        if (enemy.down) throw new Refused(`${enemy.name} is down and cannot attack.`);
-        this.mustBeAlive(c);
-        if (this.harmed.has(id)) throw new Refused(`${c.name} has already been harmed this turn.`);
-        const die = Number(/d(\d+)/.exec(enemy.attack)?.[1] ?? 6);
-        this.harmed.add(id);
-        this.hurt(id, this.rng(DICE.includes(die) ? die : 6), `${enemy.name} attacks ${c.name}`);
+        const attackers = this.enemies(a.enemies ?? a.enemy);
+        const fight = s.fight!;
+        if (fight.turn !== 'enemies') {
+          const waiting = waitingToAct(s).ids.map((id) => s.party[id]!.name);
+          throw new Refused(
+            `It is the players' turn: ${waiting.join(' and ')} may still act. When they have, call next_turn, then have the enemies attack.`,
+          );
+        }
+        const again = attackers.find((e) => s.acted?.includes(e.id));
+        if (again) throw new Refused(`${again.name} has already acted this round.`);
+        const wanted = clip(a.attack, 40).toLowerCase();
+        const chosen = attackers.map((e) => {
+          const options = attackOptions(e.attack);
+          return (
+            options.find((o) => wanted && o.text.toLowerCase().includes(wanted)) ?? options[0]!
+          );
+        });
+        const everyone = a.character === 'all';
+        if (everyone && !chosen.every((o) => o.blast))
+          throw new Refused('Only a Blast attack hits everyone. Name one character.');
+        const targets = everyone ? this.characters('all') : [this.character(a.character)[0]];
+        for (const id of targets) {
+          const c = s.party[id]!;
+          this.mustBeAlive(c);
+          if (this.harmed.has(id))
+            throw new Refused(
+              `${c.name} has already been harmed this turn. Name every attacker in one call: they roll together and the highest counts.`,
+            );
+        }
+        const names = attackers.map((e) => e.name).join(' and ');
+        for (const id of targets) {
+          this.harmed.add(id);
+          this.hurt(
+            id,
+            this.rolled(
+              chosen.flatMap((o) => o.dice),
+              a.modifier,
+            ),
+            `${names} ${attackers.length > 1 ? 'attack' : 'attacks'} ${s.party[id]!.name}`,
+          );
+        }
+        this.hasActed(attackers.map((e) => e.id));
         return;
       }
       case 'player_attack': {
         const [id, c] = this.character(a.character);
         const enemy = this.enemy(a.enemy);
-        if (['dead', 'lost', 'critical', 'paralyzed', 'delirious'].includes(status(c)))
-          throw new Refused(`${c.name} is in no state to attack.`);
+        if (!canAct(c)) throw new Refused(`${c.name} is in no state to attack.`);
         if (enemy.down) throw new Refused(`${enemy.name} is already down.`);
         if (s.pending)
           throw new Refused('One roll at a time: wait for the roll already asked for.');
-        const weapon = c.items
-          .filter((i) => i.kind === 'weapon' && i.damage)
-          .sort(
+        this.mustHaveTurn(id, c.name);
+        const named = clip(a.weapon, 40).toLowerCase();
+        const weapons = c.items.filter((i) => i.kind === 'weapon' && i.damage);
+        const weapon =
+          weapons.find((i) => named && i.name.toLowerCase() === named) ??
+          weapons.sort(
             (x, y) =>
               (x.place === 'hand' ? -1 : 0) - (y.place === 'hand' ? -1 : 0) ||
               y.damage! - x.damage!,
           )[0];
-        const sides = (weapon?.damage ?? 4) as Pending['sides'];
+        const modifier =
+          a.modifier === 'impaired' || a.modifier === 'enhanced' ? a.modifier : 'normal';
+        const sides = attackDie(weapon?.damage ?? 4, modifier);
         this.ask({
           kind: 'damage',
           characterId: id,
           enemyId: enemy.id,
           sides,
-          label: `${c.name} attacks ${enemy.name} with ${weapon?.name ?? 'bare hands'}. Roll d${sides} for damage.`,
+          label: `${c.name} attacks ${enemy.name} with ${weapon?.name ?? 'bare hands'}${modifier === 'normal' ? '' : `, ${modifier}`}. Roll d${sides} for damage.`,
         });
         this.results.push(`Waiting for ${c.name}'s damage roll.`);
         return;
       }
       case 'restore_hp': {
         const [id] = this.character(a.character);
-        if (s.fight) throw new Refused('Nobody rests in the middle of a fight. End it first.');
+        // Second Wind and the like: an Ability that has just worked may do it at any time.
+        if (this.power.size === 0) {
+          if (s.fight) throw new Refused('Nobody rests in the middle of a fight. End it first.');
+          throw new Refused('HP comes back with rest. Use the rest tool.');
+        }
         const r = this.act(id, { type: 'heal', hp: true });
         this.say(r.text);
+        return;
+      }
+      case 'use_ability': {
+        const [id, c] = this.character(a.character);
+        const wanted = clip(a.ability, 60).toLowerCase();
+        const abilityId = c.abilities.find(
+          (x) => x.toLowerCase() === wanted || abilityOf(c, x)?.name.toLowerCase() === wanted,
+        );
+        if (!abilityId)
+          throw new Refused(`${c.name} does not have the Ability "${clip(a.ability, 40)}".`);
+        const name = abilityOf(c, abilityId)?.name ?? abilityId;
+        if (!canAct(c)) throw new Refused(`${c.name} is in no state to use an Ability.`);
+        if (s.pending)
+          throw new Refused('One roll at a time: wait for the roll already asked for.');
+        this.mustHaveTurn(id, c.name);
+        const droppable = c.items.filter((i) => i.slots > 0);
+        const dropName = clip(a.drop, 40).toLowerCase();
+        const drop = droppable.find((i) => i.name.toLowerCase() === dropName);
+        if (freeSlots(c) < 1 && droppable.length > 0 && !drop) {
+          throw new Refused(
+            `${c.name} has no free slot, and an Ability adds 1 Fatigue. Ask which item they put down, then call this again with "drop": the item's name.`,
+          );
+        }
+        // A misfire may add a second Fatigue. If that needs room too, the last thing in the pack goes.
+        const spare = [...droppable].reverse().find((i) => i !== drop && i.place === 'pack');
+        const ask: Pending = {
+          kind: 'ability',
+          characterId: id,
+          sides: 20,
+          abilityId,
+          corrupted: a.corrupted_place === true,
+          dropItemIds: [drop, spare ?? droppable.find((i) => i !== drop)].flatMap((i) =>
+            i ? [i.id] : [],
+          ),
+          label: `${c.name} uses ${name} in danger: Willpower save. Fail, and it misfires. Roll ${c.attributes.wil.current} or less.`,
+        };
+        // A fight is always danger, and so is being deprived, whatever the model says.
+        if (s.fight || c.deprived || a.danger === true) {
+          this.ask(ask);
+          this.results.push(`Waiting for ${c.name}'s Willpower save.`);
+        } else this.unleash(ask, []);
+        return;
+      }
+      case 'harm_enemy': {
+        if (!s.fight) throw new Refused('There is no fight.');
+        const targets = this.enemies(a.enemies ?? a.enemy);
+        const die = this.die(a.die);
+        const why = clip(a.why, 80) || 'The blow lands';
+        if (a.by !== undefined && targets.length === 1 && !s.pending) {
+          const [id, c] = this.character(a.by);
+          if (!this.power.has(id))
+            throw new Refused(
+              `${c.name} attacks with player_attack, or with an Ability that worked.`,
+            );
+          this.ask({
+            kind: 'damage',
+            characterId: id,
+            enemyId: targets[0]!.id,
+            sides: die,
+            source: why,
+            label: `${c.name}: ${why}. Roll d${die} for damage to ${targets[0]!.name}.`,
+          });
+          this.results.push(`Waiting for ${c.name}'s damage roll.`);
+          return;
+        }
+        for (const e of targets) this.strike(e.id, this.rng(die), `${why}: `);
+        return;
+      }
+      case 'enemy_save': {
+        const e = this.enemy(a.enemy);
+        const attribute = ATTRIBUTES[clip(a.attribute, 12).toLowerCase()];
+        if (attribute !== 'str' && attribute !== 'wil' && attribute !== 'dex')
+          throw new Refused('A save is against Strength, Dexterity or Willpower.');
+        const dex = [...data.creatures, ...s.creatures].find((c) => e.name.startsWith(c.name)) as
+          { dex?: number } | undefined;
+        const score = attribute === 'dex' ? (dex?.dex ?? 10) : e[attribute];
+        const passed = checkSave(score, this.rng(20));
+        this.say(`${e.name} makes a ${NAMES[attribute]} save: ${passed ? 'passed' : 'failed'}.`);
+        return;
+      }
+      case 'restore_attribute': {
+        if (this.power.size === 0)
+          throw new Refused(
+            'Lost points come back with a week of rest, or an Ability that worked.',
+          );
+        const [id, c] = this.character(a.character);
+        const attribute = ATTRIBUTES[clip(a.attribute, 12).toLowerCase()];
+        if (!attribute) throw new Refused('Name Strength, Dexterity or Willpower.');
+        const amount = this.rng(this.die(a.die));
+        this.change(id, (sheet) => restoreAttribute(sheet, attribute, amount));
+        this.say(
+          `${c.name} gets back up to ${amount} ${NAMES[attribute]}: now ${s.party[id]!.attributes[attribute].current} of ${c.attributes[attribute].full}.`,
+        );
+        return;
+      }
+      case 'rest': {
+        if (s.fight) throw new Refused('Nobody rests in the middle of a fight. End it first.');
+        if (s.pending) throw new Refused('Wait for the roll already asked for.');
+        const kind = ['short', 'night', 'week'].find((k) => clip(a.kind, 20).includes(k)) ?? '';
+        const haven = a.haven === true;
+        const inCorruptedPlace = a.corrupted_place === true;
+        const how = (sheet: Character): Character => {
+          if (kind === 'short') return shortRest(sheet, { inCorruptedPlace });
+          const slept =
+            kind === 'week'
+              ? weekRest(sheet)
+              : nightRest(sheet, { safe: a.safe !== false, inCorruptedPlace });
+          return haven ? restAtHaven(slept) : slept;
+        };
+        if (!kind) throw new Refused('"kind" must be short, night or week.');
+        for (const id of this.characters(a.character)) {
+          // A new day: lasting corruption gnaws, unless a haven is about to cure it.
+          if (kind !== 'short' && !haven && s.party[id]!.corruption.afflicted) {
+            this.ask({
+              kind: 'corruption',
+              characterId: id,
+              sides: 20,
+              label: `${s.party[id]!.name}: daily Willpower save against corruption. Three failures burn something away for good. Roll ${s.party[id]!.attributes.wil.current} or less.`,
+            });
+          }
+          this.change(id, how);
+          const c = s.party[id]!;
+          this.say(
+            `${c.name} rests. HP ${c.hp.current} of ${c.hp.full}, Fatigue ${c.fatigue + c.taintedFatigue}.${c.deprived ? ' Still deprived, so nothing comes back until the need is met.' : ''}`,
+          );
+        }
+        return;
+      }
+      case 'stabilize': {
+        const [id, c] = this.character(a.character);
+        if (!c.critical) throw new Refused(`${c.name} does not have critical damage.`);
+        this.change(id, stabilize);
+        this.say(`${c.name} is tended to and out of danger. They need rest.`);
+        return;
+      }
+      case 'set_deprived': {
+        for (const id of this.characters(a.character))
+          this.say(this.act(id, { type: 'deprived', value: a.value !== false }).text);
+        return;
+      }
+      case 'catch_corruption': {
+        const [id, c] = this.character(a.character);
+        if (c.corruption.afflicted) throw new Refused(`${c.name} is already afflicted.`);
+        if (!this.harmed.has(id) && !this.warned.has(id))
+          throw new Refused('Lasting corruption follows harm from something corrupted.');
+        this.change(id, catchCorruption);
+        this.say(
+          `${c.name} has caught lasting corruption: a Willpower save each day, until a haven cures it.`,
+        );
+        return;
+      }
+      case 'award_tier': {
+        if (!this.events.some((e) => e.kind === 'beat' && e.milestone))
+          throw new Refused(
+            'A Tier marks a great turning point. First record it with add_beat, milestone true, in the same reply.',
+          );
+        for (const id of this.characters(a.character)) {
+          if (
+            this.events.some(
+              (e) => e.kind === 'result' && e.text.startsWith(`${s.party[id]!.name} rose`),
+            )
+          )
+            throw new Refused('One Tier at a time.');
+          this.change(id, awardTier);
+          const c = s.party[id]!;
+          const room = abilityLimit(c.tier) - c.abilities.length;
+          this.say(
+            `${c.name} rose to Tier ${c.tier}.${c.primaryAffinity && room > 0 ? ' They may learn a new Ability on their sheet.' : ''}`,
+          );
+        }
+        return;
+      }
+      case 'next_turn': {
+        if (!s.fight) throw new Refused('There is no fight.');
+        if (s.pending) throw new Refused('Wait for the roll already asked for.');
+        this.advance();
+        return;
+      }
+      case 'move': {
+        if (!s.fight) throw new Refused('Distances are kept only in a fight.');
+        const who = clip(a.who, 80).toLowerCase();
+        const found = s.fight.combatants.find(
+          (c) => c.id.toLowerCase() === who || c.name.toLowerCase() === who,
+        );
+        const band = BANDS.find((b) => b.value === clip(a.band, 10).toLowerCase());
+        if (!found || !band)
+          throw new Refused('Name someone in the fight, and close, near, far or distant.');
+        s.fight = setBand(s.fight, found.id, band.value);
+        this.results.push(`${found.name} is now ${band.label}.`);
         return;
       }
       case 'add_fatigue': {
@@ -503,19 +941,40 @@ class Table {
             .map((c) => c.name)
             .join(', ')}.`,
         );
+        s.acted = [];
+        // Complete surprise settles who goes first, with no roll. Otherwise every
+        // player makes a Dexterity save to act before the enemies.
+        const able = Object.keys(s.party).filter((id) => canAct(s.party[id]!));
+        if (a.surprise === 'party') {
+          for (const id of able) s.fight = setEarly(s.fight, id, true);
+          this.openRound();
+        } else if (a.surprise === 'enemies') this.openRound();
+        else {
+          for (const id of able)
+            this.ask({
+              kind: 'initiative',
+              characterId: id,
+              sides: 20,
+              label: `A fight begins. ${s.party[id]!.name}: Dexterity save, to act before the enemies. Roll ${s.party[id]!.attributes.dex.current} or less.`,
+            });
+        }
         return;
       }
       case 'check_morale': {
         if (!s.fight) throw new Refused('There is no fight.');
+        if (!s.fight.morale) throw new Refused('Morale is not due. The enemies fight on.');
         const r = resolveMorale(s.fight, this.rng(20));
         s.fight = r.fight;
         this.say(`Morale check for the enemies (Willpower ${moraleWillpower(r.fight)}): ${r.text}`);
+        if (/lose their nerve/.test(r.text))
+          this.results.push(
+            'They will not fight on. Unless the players press the attack, call end_fight now.',
+          );
         return;
       }
       case 'end_fight': {
         if (!s.fight) throw new Refused('There is no fight.');
-        s.fight = null;
-        this.say('The fight is over.');
+        this.endFight('The fight is over.');
         return;
       }
       case 'roll_reaction': {
@@ -573,6 +1032,51 @@ class Table {
     }
   }
 
+  /** An Ability is used: it costs Fatigue, and in danger it may misfire. */
+  private unleash(p: Pending, saveRolls: number[]) {
+    const c = this.session.party[p.characterId]!;
+    const ability = abilityOf(c, p.abilityId!);
+    const name = ability?.name ?? p.abilityId!;
+    const input = {
+      abilityId: p.abilityId!,
+      inDanger: saveRolls.length > 0,
+      inCorruptedPlace: p.corrupted,
+      saveRolls,
+      // Rolled whether or not they turn out to be needed.
+      misfireRoll: this.rng(6),
+      backlashDamage: this.rng(6),
+      dropItemIds: p.dropItemIds,
+    };
+    const r = useAbility(c, input);
+    this.change(p.characterId, (sheet) => useAbility(sheet, input).character);
+    const now = this.session.party[p.characterId]!;
+    const gone = c.items.filter((i) => !now.items.some((x) => x.id === i.id)).map((i) => i.name);
+    const cost = `${gone.length ? ` ${gone.join(' and ')} put down to make room.` : ''} Fatigue ${now.fatigue + now.taintedFatigue}.`;
+    if (r.misfire) {
+      const entry = data.misfires.find((m) => m.id === r.misfire)!;
+      this.say(
+        `${name} misfires: ${entry.name}. ${entry.text}${r.misfire === 'backlash' ? ` ${input.backlashDamage} damage. HP ${now.hp.current}, Strength ${now.attributes.str.current}.` : ''}${cost}`,
+      );
+    } else this.say(`${name} works.${cost}`);
+    if (r.worked) {
+      this.power.add(p.characterId);
+      this.results.push(
+        `Now apply what ${name} does ("${ability?.text ?? ''}") with harm_enemy, enemy_save, restore_attribute or restore_hp if it needs one, and narrate it.${r.canStretch ? ' It was used in safety, so with time it may be stretched further.' : ''}`,
+      );
+    }
+    if (status(now) === 'dead') this.say(`${now.name} has died.`);
+    else if (now.attributes.str.current < c.attributes.str.current)
+      this.ask({
+        kind: 'strength-save',
+        characterId: p.characterId,
+        sides: 20,
+        label: `${now.name} has lost Strength. Roll ${now.attributes.str.current} or less to stay up.`,
+      });
+    this.acting = p.characterId;
+  }
+  /** Whoever used an Ability this turn. Their action is over once its effect has been applied. */
+  private acting: string | null = null;
+
   /** Runs a request, turning any refusal into a result the model can read. */
   attempt(call: ToolCall): void {
     try {
@@ -601,6 +1105,58 @@ class Table {
       );
       // Only a failure opens the way to harm: whoever passed avoided it.
       if (!passed) this.warned.add(p.characterId);
+      // A stunt or a dash in a fight is that character's turn, as an attack would be.
+      if (this.session.fight && waitingToAct(this.session).ids.includes(p.characterId))
+        this.hasActed([p.characterId]);
+    } else if (p.kind === 'initiative') {
+      const passed = checkSave(c.attributes.dex.current, value);
+      if (this.session.fight)
+        this.session.fight = setEarly(this.session.fight, p.characterId, passed);
+      this.say(
+        `${c.name} rolled ${value} for a Dexterity save against ${c.attributes.dex.current}: ${passed ? 'they act before the enemies' : 'they act after the enemies'}.`,
+      );
+      if (!this.session.queued?.some((q) => q.kind === 'initiative')) this.openRound();
+    } else if (p.kind === 'ability') {
+      if (p.corrupted && p.firstRoll === undefined) {
+        this.ask({
+          ...p,
+          firstRoll: value,
+          label: `A second roll for ${c.name}: this place is corrupted, so the worse of the two counts. Roll ${c.attributes.wil.current} or less.`,
+        });
+        return;
+      }
+      const rolls = p.corrupted ? [p.firstRoll!, value] : [value];
+      this.say(
+        `${c.name} rolled ${rolls.join(' and ')} for a Willpower save against ${c.attributes.wil.current}.`,
+      );
+      this.unleash(p, rolls);
+    } else if (p.kind === 'corruption') {
+      const excess =
+        c.corruption.failedSaves === 2 && c.tier > 1
+          ? Math.max(0, c.abilities.length - abilityLimit(c.tier - 1))
+          : 0;
+      const input = {
+        d20: value,
+        willpowerLoss: this.rng(4),
+        // The newest Abilities go first.
+        forget: excess > 0 ? c.abilities.slice(-excess) : undefined,
+      };
+      const r = corruptionDailySave(c, input);
+      this.change(p.characterId, (sheet) => corruptionDailySave(sheet, input).character);
+      const now = r.character;
+      this.say(
+        `${c.name} rolled ${value} against corruption: ${
+          r.saved
+            ? 'held back for today'
+            : now.lost
+              ? 'it has taken them'
+              : r.burned === 'tier'
+                ? `three failures, and a Tier is burned away. Now Tier ${now.tier}`
+                : r.burned === 'willpower'
+                  ? `three failures, and Willpower is burned away. Now ${now.attributes.wil.full}`
+                  : `it spreads, ${now.corruption.failedSaves} of 3 failed saves`
+        }.`,
+      );
     } else if (p.kind === 'strength-save') {
       const r = resolveStrengthSave(c, value);
       this.change(p.characterId, (sheet) => resolveStrengthSave(sheet, value).character);
@@ -628,18 +1184,24 @@ class Table {
         this.say(`${c.name} rolled ${value}, but that enemy is gone.`);
         return;
       }
-      const hit = damageEnemy(fight, enemy.id, value);
-      this.session.fight = hit.fight;
-      this.say(`${c.name} rolled ${value} damage. ${hit.text}`);
-      const after = hit.fight.combatants.find((e) => e.id === enemy.id)!;
-      if (after.saveDue) {
-        // Enemies' dice are the Warden's, so the app rolls them.
-        const save = enemyStrengthSave(hit.fight, enemy.id, this.rng(20));
-        this.session.fight = save.fight;
-        this.say(save.text);
-      }
-      if (this.session.fight?.morale)
-        this.results.push(`Morale is due: ${this.session.fight.morale} Use check_morale.`);
+      this.strike(enemy.id, value, `${c.name} rolled ${value} damage. `);
+      this.hasActed([p.characterId]);
+    }
+  }
+
+  /** Moves the round on if everyone whose turn it is has acted and no roll is owed. */
+  moveOn(): void {
+    const s = this.session;
+    if (!s.fight || s.pending || waitingToAct(s).ids.length > 0) return;
+    const enemyStands = s.fight.combatants.some((c) => c.side === 'enemy' && !c.down);
+    if (enemyStands && Object.values(s.party).some(canAct)) this.advance();
+  }
+
+  /** The end of one of the model's replies: whoever used an Ability has now acted. */
+  settle(): void {
+    if (this.acting && !this.session.pending) {
+      this.hasActed([this.acting]);
+      this.acting = null;
     }
   }
 }
@@ -676,6 +1238,7 @@ export async function runTurn(
   if (input.type === 'roll') {
     table.resolve(input.value);
     table.askNext();
+    table.moveOn();
   } else if (input.type === 'open') {
     if (session.pending) throw new Refused('The game is waiting for a roll first.');
   } else {
@@ -695,7 +1258,9 @@ export async function runTurn(
           ? `RESULTS so far this turn:\n${table.results.join('\n')}\nNarrate the outcome and carry on.`
           : input.type === 'open'
             ? OPENING
-            : 'Answer the last thing said in "conversation".'
+            : session.fight?.turn === 'enemies'
+              ? `It is the enemies' turn in the fight, and they have not finished. Have them act first, then answer the last thing said in "conversation".`
+              : 'Answer the last thing said in "conversation".'
       }`,
     },
   ];
@@ -723,6 +1288,7 @@ export async function runTurn(
     const seenBefore = table.results.length;
     const happenedBefore = table.events.length;
     for (const call of reply.tools) table.attempt(call);
+    table.settle();
     const fresh = table.results.slice(seenBefore);
     // Record-keeping (a beat, a scene note, a card) needs no second telling. Only
     // something the players must hear about does: a result, a refusal, a roll asked for.
@@ -733,7 +1299,9 @@ export async function runTurn(
     // A number in the narration must come from the rules or from what the model was shown.
     const invented = inventedNumbers(reply.narration, [shown, ...table.results]);
     const told = invented.length === 0 ? reply.narration : '';
-    if (told) narration = narration ? `${narration}\n\n${told}` : told;
+    // Each telling replaces the one before it: the players have heard neither yet, and
+    // two tellings of the same moment read like a stutter.
+    if (told) narration = told;
     suggestions = reply.suggestions;
 
     if (invented.length === 0 && !newsworthy) break;
@@ -746,16 +1314,16 @@ export async function runTurn(
           ? `Your narration stated ${invented.join(', ')}, which the rules did not produce. Narrate again using only numbers from RESULTS or DATA, or none.`
           : session.pending
             ? ''
-            : 'Narrate what the players now see, using these results. Call no tool unless something new must happen.'),
+            : 'The players have not heard your last narration. Give it again as one telling, from what was just done to where things now stand, with these results in it. Call no tool unless something new must happen.'),
     });
   }
 
   // Whatever the model did, the players are told plainly what the rules decided.
-  if (!narration && input.type === 'roll' && modelCalls === 0)
-    narration = 'Before anything else, there is another roll to make.';
+  // Between two rolls there is nothing to tell yet: the results speak for themselves.
+  const silent = !narration && input.type === 'roll' && modelCalls === 0;
   if (!narration)
     narration = table.results.filter((r) => !r.startsWith('REFUSED')).join(' ') || PLAIN;
-  session.exchanges.push({ who: 'Warden', text: narration });
+  if (!silent) session.exchanges.push({ who: 'Warden', text: narration });
   session.exchanges = session.exchanges.slice(-KEEP_EXCHANGES);
   const told: Event = {
     kind: 'narration',
@@ -765,8 +1333,11 @@ export async function runTurn(
   const happened = table.events.filter((e) => e.kind !== 'ask-roll');
   const asks = table.events.filter((e) => e.kind === 'ask-roll');
   // After a roll, the players see its result before the story moves on.
-  const events: Event[] =
-    input.type === 'roll' ? [...happened, told, ...asks] : [told, ...happened, ...asks];
+  const events: Event[] = silent
+    ? [...happened, ...asks]
+    : input.type === 'roll'
+      ? [...happened, told, ...asks]
+      : [told, ...happened, ...asks];
   return { session, events, changes: table.changes, cost, modelCalls };
 }
 
@@ -777,6 +1348,7 @@ export const asFightCreature = (c: {
   hp: number;
   armor: number;
   str: number;
+  dex?: number;
   wil: number;
   attack: string | null;
   damage: number[];
@@ -785,6 +1357,7 @@ export const asFightCreature = (c: {
   hp: c.hp,
   armor: c.armor,
   str: c.str,
+  dex: c.dex ?? 10,
   wil: c.wil,
   attack: c.attack ?? 'attack (d6)',
   damage: c.damage,

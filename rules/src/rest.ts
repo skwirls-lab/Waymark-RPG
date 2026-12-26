@@ -13,6 +13,8 @@ export function shortRest(
 ): Character {
   const c = clone(character);
   if (canRecoverHp(c, options.inCorruptedPlace)) c.hp.current = c.hp.full;
+  // Passing out after a Blackout lasts a few minutes: someone who has rested is awake.
+  c.conditions = c.conditions.filter((x) => x !== 'unconscious');
   // Where Abilities need recovery time, a short rest makes them ready again.
   if (c.recovering) c.recovering = [];
   return c;
@@ -40,6 +42,7 @@ export function weekRest(character: Character): Character {
   for (const score of Object.values(c.attributes)) score.current = score.full;
   c.critical = false;
   c.fatigue = 0;
+  c.conditions = c.conditions.filter((x) => x !== 'unconscious');
   c.hp.current = isFull(c) ? 0 : c.hp.full;
   return c;
 }

@@ -203,7 +203,7 @@ describe('a turn, stored', () => {
       .sort((a, b) => a.at.toMillis() - b.at.toMillis());
     expect(timeline.map((b) => `${b.kind}: ${b.text}`)).toEqual([
       'said: Ash: I cross anyway.',
-      'narration: A plank gives way.\n\nYou catch the rope.',
+      'narration: You catch the rope.',
       'result: The fall: Ash took 2 damage. HP 2.',
     ]);
     expect(timeline.every((b) => b.sessionId === 's1' && b.private === false)).toBe(true);

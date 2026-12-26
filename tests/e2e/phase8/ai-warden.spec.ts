@@ -102,7 +102,7 @@ test('phase 8: an AI-run campaign, from switching it on to a save and its outcom
   await expect(form).toHaveCount(0);
   await expectNoSeriousAccessibilityIssues(page);
   await roll.getByLabel(/^Your roll/).fill('4');
-  await roll.getByRole('button', { name: 'Send the roll' }).click();
+  await roll.getByRole('button', { name: 'Send my own roll' }).click();
 
   // The rules give the result; the Warden narrates it.
   await expect(

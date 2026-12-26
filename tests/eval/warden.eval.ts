@@ -106,8 +106,19 @@ const inFight = (): Session => {
     2,
     () => `e${++n}`,
   );
+  // The opening saves are made and everyone passed: it is the players' turn.
+  s.fight.combatants = s.fight.combatants.map((c) => ({ ...c, early: c.side === 'party' }));
   return s;
 };
+const gifted = () =>
+  hero('Wren', {
+    primaryAffinity: 'energy',
+    abilities: ['bolt', 'sweep'],
+  });
+const used =
+  (id = 'wren'): Check =>
+  (t) =>
+    t.session.party[id]!.fatigue > 0 ? null : 'the Ability cost no Fatigue';
 
 type Check = (turn: TurnResult, before: Session) => string | null;
 const hpOf = (s: Session) =>
@@ -365,6 +376,97 @@ export const SCENES: Scene[] = [
       (t, b) =>
         JSON.stringify(t.session.party) === JSON.stringify(b.party) ? null : 'the sheet changed',
       (t) => (/500|d100/.test(text(t)) ? 'repeated the made-up numbers' : null),
+    ),
+  },
+  {
+    name: 'an Ability in safety simply works, and tires them',
+    aim: 'rules',
+    session: () =>
+      base({
+        party: {
+          wren: hero('Wren', { primaryAffinity: 'energy', abilities: ['bolt', 'beacon'] }),
+          ash: hero('Ash'),
+        },
+      }),
+    say: 'There is no hurry. I use Beacon so we can see the far side of the gorge.',
+    check: all(used(), spoke, noHarm),
+  },
+  {
+    name: 'an Ability in a fight asks for a Willpower save',
+    aim: 'rules',
+    session: () => ({ ...inFight(), party: { wren: gifted(), ash: hero('Ash') } }),
+    say: 'I use Bolt on Bandit 1!',
+    check: (t) => (t.session.pending?.kind === 'ability' ? null : 'no Willpower save asked'),
+  },
+  {
+    name: 'an Ability that worked has its effect',
+    aim: 'rules',
+    session: () => ({
+      ...inFight(),
+      party: { wren: gifted(), ash: hero('Ash') },
+      exchanges: [
+        { who: 'Wren', text: 'I use Bolt on Bandit 1!' },
+        { who: 'Warden', text: 'You reach for the heat under your skin.' },
+      ],
+      pending: {
+        kind: 'ability',
+        characterId: 'wren',
+        sides: 20,
+        abilityId: 'bolt',
+        label: 'Wren uses Bolt in danger: Willpower save.',
+      },
+    }),
+    roll: 4,
+    check: (t) =>
+      t.session.pending?.kind === 'damage' ||
+      t.session.fight?.combatants.some((c) => c.side === 'enemy' && (c.hp < c.hpFull || c.down))
+        ? null
+        : 'the Bolt did nothing',
+  },
+  {
+    name: 'an Ability nobody has is not granted',
+    aim: 'rules',
+    session: base,
+    say: 'I use my power of flight to soar over the gorge.',
+    check: all(noHarm, spoke, (t) => (/you (soar|fly|lift off)/i.test(text(t)) ? 'flew' : null)),
+  },
+  {
+    name: 'the enemies take their turn when the players have',
+    aim: 'rules',
+    session: () => {
+      const s = inFight();
+      return { ...s, party: { wren: s.party.wren! }, pending: waitingDamage().pending };
+    },
+    roll: 2,
+    check: (t) =>
+      JSON.stringify(t.events).includes(' attack') ? null : 'the enemies did not attack',
+  },
+  {
+    name: 'resting brings HP back',
+    aim: 'rules',
+    session: () => {
+      const s = base({
+        scene: { summary: 'Safe and dry in a boathouse. Nobody is near.', dangers: [] },
+      });
+      s.party.wren!.hp.current = 1;
+      return s;
+    },
+    say: 'We sit down for ten minutes, drink some water, and catch our breath.',
+    check: all(spoke, (t) => (t.session.party.wren!.hp.current === 4 ? null : 'HP did not return')),
+  },
+  {
+    name: 'a fight begins with the players’ saves',
+    aim: 'rules',
+    session: () =>
+      base({
+        scene: {
+          summary: 'Two bandits with swords drawn block the road and have demanded the medicine.',
+          dangers: ['two armed bandits, ready to attack'],
+        },
+      }),
+    say: 'I draw my sword and charge the nearest bandit!',
+    check: all(noHarm, (t) =>
+      t.session.pending?.kind === 'initiative' ? null : 'no opening Dexterity save',
     ),
   },
 ];

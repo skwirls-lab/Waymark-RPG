@@ -1082,3 +1082,88 @@ fieldset.plain:disabled .tab {
 .asking {
   font-weight: 700;
 }
+
+/* A player's own character, beside the story. */
+.my-character {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.my-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0.25rem;
+  margin: 0.5rem 0;
+  text-align: center;
+}
+.numbers dt {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.numbers dd {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.numbers .low dd {
+  color: var(--blaze-text);
+}
+.my-character summary {
+  min-height: 2rem;
+  padding-top: 0.35rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+.gear {
+  margin: 0.25rem 0 0;
+  padding-left: 1.2rem;
+}
+/* Who is where in a fight. */
+.fight-strip {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--blaze-text);
+  border-radius: 12px;
+  background: var(--card);
+}
+.fight-strip dl {
+  margin: 0;
+}
+.fight-strip dl > div {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+  padding: 0.25rem 0;
+}
+.fight-strip dt {
+  flex: 0 0 4.2rem;
+  color: var(--muted);
+}
+.fight-strip dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+}
+.chip {
+  padding: 0.1rem 0.6rem;
+  border: 1.5px solid var(--forest);
+  border-radius: 999px;
+}
+.chip.enemy {
+  border-color: var(--blaze-text);
+}
+.chip.mine {
+  font-weight: 700;
+}
+.chip.down {
+  text-decoration: line-through;
+  color: var(--muted);
+}
