@@ -71,7 +71,13 @@ jobs:
       - name: Deploy the app and the security rules
         run: npx firebase deploy --only hosting:app,firestore:rules --project waymark-rpg --non-interactive
       - name: Deploy the Cloud Functions
-        run: npx firebase deploy --only functions --project waymark-rpg --non-interactive --force
+        # The first deploy of a new function tries to open it to "anyone", which this
+        # organization forbids, so it fails after making the function. The second pass
+        # finds the function there and leaves its access alone; the next step opens it.
+        # A real fault fails both times.
+        run: |
+          deploy() { npx firebase deploy --only functions --project waymark-rpg --non-interactive --force; }
+          deploy || { sleep 15; deploy; }
       - name: Let browsers reach the functions they call
         # Each function checks for itself who is signed in. This only lets the
         # request arrive. The deploy tool is meant to do this and has not been.

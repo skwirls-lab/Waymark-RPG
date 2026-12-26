@@ -353,6 +353,7 @@ The memory between build sessions. Read `docs/instructions.md` first.
 122. **2026-12-26. The review's features, first part.** Six ready-made characters; three ready adventures, which the in-app Warden is also given when a story of the same name is started; a chronicle to print or copy, holding only what players may see; speaking a turn, by the browser's own listening; "Ask the players to roll" for the opening saves, ticked as they arrive; a summary written by itself when an in-app Warden's session ends; page titles; a preview picture for shared links.
 123. **2026-12-26. A guest who already has an account can move their things into it** (`functions/src/transfer.ts`). The proof is a long random ticket kept on the device for a week. All of it moves, or none. A campaign moved this way keeps its id, so campaigns are now also counted by who runs them.
 124. **2026-12-26. Hand-over codes last a week.**
+125. **2026-12-26. Deploying a new callable function takes two passes.** The tool always tries to open a new one to "anyone" and the organization forbids it, whatever `invoker` says. The workflow now tries twice.
 
 ## Changed tests
 
